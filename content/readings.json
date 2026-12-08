@@ -1,0 +1,419 @@
+{
+  "$comentario": "Contenido original del proyecto Linguae (licencia CC BY 4.0). Cada lectura trae sus palabras clave con sinónimo, definición, oración traducida con la palabra en inglés y su traducción al español. El script `npm run validate` verifica que cada palabra clave aparezca en el texto y que la traducción contenga la palabra.",
+  "readings": [
+    {
+      "id": "a1-gram-vida-diaria-presente",
+      "level": "A1",
+      "category": "gramatica",
+      "topic": "Vida diaria",
+      "tense": "Presente simple",
+      "title": "My Day at Home",
+      "text": "My name is Ana. I live in a small house with my family. Every morning, I wake up at six o'clock. First, I go to the kitchen and prepare breakfast for my brother. He likes eggs and orange juice.\n\nAfter breakfast, I wash the dishes and clean the table. My mother works at a store, so I always help her at home. In the afternoon, I do my homework and listen to music.\n\nMy day is simple, but I am happy.",
+      "keywords": [
+        {
+          "word": "kitchen",
+          "synonym": "cooking room",
+          "definition": "The room in a house where people cook food.",
+          "translation": "Ana prepara el desayuno en la kitchen cada mañana.",
+          "spanish": "cocina"
+        },
+        {
+          "word": "breakfast",
+          "synonym": "first meal",
+          "definition": "The first meal of the day, usually in the morning.",
+          "translation": "Él siempre come un breakfast grande antes de la escuela.",
+          "spanish": "desayuno"
+        },
+        {
+          "word": "dishes",
+          "synonym": "plates and cups",
+          "definition": "The plates, cups and forks that you use to eat.",
+          "translation": "Después de comer, Ana lava los dishes en el fregadero.",
+          "spanish": "platos"
+        },
+        {
+          "word": "always",
+          "synonym": "every time",
+          "definition": "Every time; without exception.",
+          "translation": "Ana always ayuda a su mamá en la casa.",
+          "spanish": "siempre"
+        },
+        {
+          "word": "happy",
+          "synonym": "glad",
+          "definition": "Feeling good; glad.",
+          "translation": "Ana es muy happy porque su familia está con ella.",
+          "spanish": "feliz"
+        }
+      ]
+    },
+    {
+      "id": "a1-voc-comida-presente",
+      "level": "A1",
+      "category": "vocabulario",
+      "topic": "Comida",
+      "tense": "Presente simple",
+      "title": "Food at the Market",
+      "text": "On Saturdays, my father and I go to the market. The market is a big place with many colors. There are fresh vegetables and sweet fruit everywhere. My father buys tomatoes, onions and green peppers.\n\nI like the apples because they are cheap and delicious. The bread at the market is warm, and the smell is wonderful. We always buy a bag of bread for the week. After shopping, we drink a cold glass of lemonade.\n\nI love our Saturdays at the market.",
+      "keywords": [
+        {
+          "word": "market",
+          "synonym": "place to buy and sell",
+          "definition": "A place where people sell food and other things.",
+          "translation": "Los sábados compramos fruta en el market.",
+          "spanish": "mercado"
+        },
+        {
+          "word": "fresh",
+          "synonym": "new and good",
+          "definition": "Recently made or picked; not old.",
+          "translation": "Esta sopa necesita verduras fresh.",
+          "spanish": "fresco"
+        },
+        {
+          "word": "cheap",
+          "synonym": "not expensive",
+          "definition": "Something that costs little money.",
+          "translation": "Las manzanas están muy cheap en esta temporada.",
+          "spanish": "barato"
+        },
+        {
+          "word": "delicious",
+          "synonym": "very good to eat",
+          "definition": "With a very good taste.",
+          "translation": "El pan de este mercado es delicious.",
+          "spanish": "delicioso"
+        },
+        {
+          "word": "wonderful",
+          "synonym": "very nice",
+          "definition": "Very good; excellent.",
+          "translation": "El olor del pan es wonderful.",
+          "spanish": "maravilloso"
+        }
+      ]
+    },
+    {
+      "id": "a2-gram-viajes-pasado",
+      "level": "A2",
+      "category": "gramatica",
+      "topic": "Viajes",
+      "tense": "Pasado simple",
+      "title": "A Trip to the Beach",
+      "text": "Last summer, Marta and her family traveled to the beach. They packed a big suitcase with clothes and sunscreen. The trip took four hours by car.\n\nWhen they arrived, Marta ran to the water and played in the waves all afternoon. Her father borrowed two chairs from a local man and watched the sunset. At night, they walked near the shore and talked about the trip.\n\nMarta was tired, but she slept with a big smile.",
+      "keywords": [
+        {
+          "word": "suitcase",
+          "synonym": "travel bag",
+          "definition": "A large bag that holds your clothes when you travel.",
+          "translation": "Marta empacó una suitcase con ropa y bloqueador.",
+          "spanish": "maleta"
+        },
+        {
+          "word": "waves",
+          "synonym": "moving water",
+          "definition": "Lines of water that move across the sea.",
+          "translation": "Marta jugó en las waves toda la tarde.",
+          "spanish": "olas"
+        },
+        {
+          "word": "borrowed",
+          "synonym": "took for a short time",
+          "definition": "Took something that you must return later.",
+          "translation": "Su papá borrowed dos sillas de un hombre local.",
+          "spanish": "pidió prestado"
+        },
+        {
+          "word": "sunset",
+          "synonym": "end-of-day sky",
+          "definition": "The time when the sun goes down and the sky changes color.",
+          "translation": "Vimos un sunset hermoso sobre el mar.",
+          "spanish": "atardecer"
+        },
+        {
+          "word": "tired",
+          "synonym": "needing rest",
+          "definition": "Feeling that you need to sleep or rest.",
+          "translation": "Después del viaje, Marta estaba tired.",
+          "spanish": "cansada"
+        }
+      ]
+    },
+    {
+      "id": "a2-voc-vida-diaria-pasado",
+      "level": "A2",
+      "category": "vocabulario",
+      "topic": "Vida diaria",
+      "tense": "Pasado simple",
+      "title": "A New Neighbor",
+      "text": "Two months ago, a new neighbor moved into the house next to Lucas. Her name was Señora Ríos, and she greeted everyone with a warm smile. At first she was shy and only said \"good morning\".\n\nLucas helped her carry boxes to the kitchen, and she invited him to try her homemade cookies. Soon they were friends. Now she waters the flowers in her yard every day, and the street feels friendlier than before.",
+      "keywords": [
+        {
+          "word": "neighbor",
+          "synonym": "person next door",
+          "definition": "A person who lives near your house.",
+          "translation": "La nueva neighbor de Lucas hornea galletas deliciosas.",
+          "spanish": "vecina"
+        },
+        {
+          "word": "greeted",
+          "synonym": "said hello",
+          "definition": "Said hello to someone.",
+          "translation": "Señora Ríos greeted a todos con una sonrisa.",
+          "spanish": "saludó"
+        },
+        {
+          "word": "shy",
+          "synonym": "not very social",
+          "definition": "Nervous or quiet with other people.",
+          "translation": "Al principio ella era muy shy con los vecinos.",
+          "spanish": "tímida"
+        },
+        {
+          "word": "invited",
+          "synonym": "asked to come",
+          "definition": "Asked someone to come to a place or event.",
+          "translation": "Ella invited a Lucas a probar sus galletas.",
+          "spanish": "invitó"
+        },
+        {
+          "word": "yard",
+          "synonym": "garden area",
+          "definition": "The land around a house, usually with grass.",
+          "translation": "Ella riega las flores de su yard cada mañana.",
+          "spanish": "patio"
+        }
+      ]
+    },
+    {
+      "id": "b1-gram-trabajo-presente-perfecto",
+      "level": "B1",
+      "category": "gramatica",
+      "topic": "Trabajo",
+      "tense": "Presente perfecto",
+      "title": "Working from Home",
+      "text": "Diego has worked as a designer for five years, and since March he has worked from home. At first, the change was hard. He has missed his colleagues and the coffee breaks in the office.\n\nHis company has given him training to manage his time, and now he finishes his tasks before the deadline. His manager has noticed his progress and has promoted him to team leader.\n\nDiego has learned something important: remote work needs discipline, but it also gives him more time with his family.",
+      "keywords": [
+        {
+          "word": "colleagues",
+          "synonym": "coworkers",
+          "definition": "The people you work with.",
+          "translation": "Diego ha extrañado a sus colleagues de la oficina.",
+          "spanish": "compañeros de trabajo"
+        },
+        {
+          "word": "deadline",
+          "synonym": "final date",
+          "definition": "The last day or hour to finish a task.",
+          "translation": "Él siempre entrega su trabajo antes del deadline.",
+          "spanish": "fecha límite"
+        },
+        {
+          "word": "training",
+          "synonym": "learning for a job",
+          "definition": "Classes or practice that teach you how to do a job.",
+          "translation": "La empresa le ha dado training para organizar su tiempo.",
+          "spanish": "capacitación"
+        },
+        {
+          "word": "promoted",
+          "synonym": "moved to a better job",
+          "definition": "Given a higher or better position at work.",
+          "translation": "Su jefa lo ha promoted a líder de equipo.",
+          "spanish": "ascendido"
+        },
+        {
+          "word": "remote",
+          "synonym": "from far away",
+          "definition": "Done from a different place, not in an office.",
+          "translation": "El trabajo remote necesita mucha disciplina.",
+          "spanish": "a distancia"
+        }
+      ]
+    },
+    {
+      "id": "b1-voc-viajes-presente-perfecto",
+      "level": "B1",
+      "category": "vocabulario",
+      "topic": "Viajes",
+      "tense": "Presente perfecto",
+      "title": "The Cities I Have Visited",
+      "text": "Travel has changed me. I have visited eight countries, and each one has taught me something new. In Italy, I have seen famous landmarks like the Colosseum, and I have eaten the best pizza of my life.\n\nThe streets of Rome were crowded, but I have never felt unsafe. In every city, I have bought small souvenirs for my family. My favorite habit is to take a slow stroll in the evening and find affordable restaurants where local people eat.\n\nTravel is not always cheap, but it has always been worth it.",
+      "keywords": [
+        {
+          "word": "landmarks",
+          "synonym": "famous places",
+          "definition": "Important or famous buildings and places.",
+          "translation": "En Roma he visto landmarks famosos como el Coliseo.",
+          "spanish": "lugares emblemáticos"
+        },
+        {
+          "word": "crowded",
+          "synonym": "full of people",
+          "definition": "With too many people in one place.",
+          "translation": "Las calles estaban muy crowded durante el verano.",
+          "spanish": "lleno de gente"
+        },
+        {
+          "word": "souvenirs",
+          "synonym": "travel keepsakes",
+          "definition": "Small things you buy to remember a trip.",
+          "translation": "Siempre compro souvenirs pequeños para mi familia.",
+          "spanish": "recuerdos"
+        },
+        {
+          "word": "stroll",
+          "synonym": "slow walk",
+          "definition": "A slow, relaxed walk.",
+          "translation": "Me gusta dar un stroll por la ciudad por la noche.",
+          "spanish": "paseo"
+        },
+        {
+          "word": "affordable",
+          "synonym": "not too expensive",
+          "definition": "Cheap enough for most people to pay.",
+          "translation": "Encontré restaurantes affordable cerca del centro.",
+          "spanish": "económico"
+        }
+      ]
+    },
+    {
+      "id": "b2-gram-naturaleza-condicional",
+      "level": "B2",
+      "category": "gramatica",
+      "topic": "Naturaleza",
+      "tense": "Condicional",
+      "title": "If the River Could Talk",
+      "text": "If the old river could talk, it would tell a different story. Fifty years ago, the water ran clean and full of fish. Today, a long drought has lowered the river, and chemicals from the city flow into it with every rain.\n\nIf farmers used fewer chemicals, the runoff would be much cleaner. If the town restored the trees along the banks, the whole watershed would recover slowly.\n\nNature is fragile, but it is also patient. If we acted together, we would hear the river laugh again.",
+      "keywords": [
+        {
+          "word": "drought",
+          "synonym": "long dry period",
+          "definition": "A long time with little or no rain.",
+          "translation": "El largo drought ha bajado el nivel del río.",
+          "spanish": "sequía"
+        },
+        {
+          "word": "runoff",
+          "synonym": "water that flows away",
+          "definition": "Water that flows over the ground after rain, often carrying chemicals.",
+          "translation": "El runoff arrastra químicos hacia el río.",
+          "spanish": "escurrimiento"
+        },
+        {
+          "word": "restored",
+          "synonym": "brought back",
+          "definition": "Brought something back to a good condition.",
+          "translation": "Si el pueblo restored los árboles, el río mejoraría.",
+          "spanish": "restaurado"
+        },
+        {
+          "word": "watershed",
+          "synonym": "river area",
+          "definition": "All the land where water drains into one river.",
+          "translation": "Todo el watershed necesita cuidado, no solo el río.",
+          "spanish": "cuenca"
+        },
+        {
+          "word": "fragile",
+          "synonym": "easily broken",
+          "definition": "Easy to damage or break.",
+          "translation": "La naturaleza de esta región es fragile.",
+          "spanish": "frágil"
+        }
+      ]
+    },
+    {
+      "id": "c1-voc-trabajo-pasado",
+      "level": "C1",
+      "category": "vocabulario",
+      "topic": "Trabajo",
+      "tense": "Pasado simple",
+      "title": "Negotiating a Deal",
+      "text": "The meeting began at nine, and both sides wanted an agreement. Mariana, the lead negotiator, knew that patience would build consensus. She listened more than she spoke, and she used that leverage with care.\n\nWhen the clients asked for a lower price, she offered a compromise: a smaller contract with room to grow. One stakeholder remained silent for an hour, then finally nodded.\n\nBy noon, they had signed a deal that served as a benchmark for future projects. Nobody lost; everybody won something.",
+      "keywords": [
+        {
+          "word": "consensus",
+          "synonym": "shared agreement",
+          "definition": "An opinion that everyone in a group accepts.",
+          "translation": "Mariana construyó un consensus entre los dos equipos.",
+          "spanish": "consenso"
+        },
+        {
+          "word": "leverage",
+          "synonym": "advantage",
+          "definition": "The power to influence other people in a negotiation.",
+          "translation": "Ella usó su leverage con mucho cuidado.",
+          "spanish": "poder de negociación"
+        },
+        {
+          "word": "compromise",
+          "synonym": "middle solution",
+          "definition": "An agreement where each side gives up something.",
+          "translation": "Ofreció un compromise: un contrato más pequeño.",
+          "spanish": "acuerdo intermedio"
+        },
+        {
+          "word": "stakeholder",
+          "synonym": "interested party",
+          "definition": "A person or group with an interest in a project or decision.",
+          "translation": "Un stakeholder se mantuvo en silencio por una hora.",
+          "spanish": "parte interesada"
+        },
+        {
+          "word": "benchmark",
+          "synonym": "reference standard",
+          "definition": "Something used as a rule to compare or measure other things.",
+          "translation": "El acuerdo se volvió un benchmark para futuros proyectos.",
+          "spanish": "referencia"
+        }
+      ]
+    },
+    {
+      "id": "c2-gram-cultura-condicional-perfecto",
+      "level": "C2",
+      "category": "gramatica",
+      "topic": "Cultura",
+      "tense": "Condicional perfecto",
+      "title": "What the Archive Remembers",
+      "text": "By the time the letters arrived, the poet had already left the city. Had the archive opened a year earlier, researchers would have found the manuscripts in perfect condition.\n\nThe librarian often imagined it: if humidity had not touched the basement, the ink would have kept its deep blue. Some scholars argue that the collection would have remained unknown if a young student had not asked about a broken box.\n\nNow, if you visited the reading room, you would see the letters under glass, exactly where history would have wanted them.",
+      "keywords": [
+        {
+          "word": "archive",
+          "synonym": "document collection",
+          "definition": "A place or collection where old documents are kept.",
+          "translation": "El archive guarda cartas del siglo pasado.",
+          "spanish": "archivo"
+        },
+        {
+          "word": "manuscripts",
+          "synonym": "handwritten texts",
+          "definition": "Books or documents written by hand.",
+          "translation": "Habrían encontrado los manuscripts en perfecto estado.",
+          "spanish": "manuscritos"
+        },
+        {
+          "word": "humidity",
+          "synonym": "air moisture",
+          "definition": "The amount of water in the air.",
+          "translation": "Si la humidity no hubiera dañado el sótano, la tinta seguiría azul.",
+          "spanish": "humedad"
+        },
+        {
+          "word": "scholars",
+          "synonym": "researchers",
+          "definition": "People who study a subject deeply.",
+          "translation": "Algunos scholars discuten el origen de la colección.",
+          "spanish": "investigadores"
+        },
+        {
+          "word": "kept",
+          "synonym": "maintained",
+          "definition": "To have something in the same state.",
+          "translation": "La tinta habría kept su azul profundo.",
+          "spanish": "mantenido"
+        }
+      ]
+    }
+  ]
+}
