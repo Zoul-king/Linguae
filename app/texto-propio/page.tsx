@@ -315,6 +315,60 @@ function AnalysisCard({
   );
 }
 
+/** Fragmento de texto que devuelve pdf.js (posición, ancho y fin de línea). */
+interface PdfTextItem {
+  str?: string;
+  transform?: number[];
+  width?: number;
+  height?: number;
+  hasEOL?: boolean;
+}
+
+/**
+ * Une los fragmentos de una página respetando su posición. pdf.js parte
+ * muchas palabras en varios fragmentos: unirlos siempre con espacio rompía
+ * las palabras («kit chen»). Aquí solo se añade espacio cuando hay un hueco
+ * real entre fragmentos, y un guion de fin de línea se une con la siguiente
+ * línea («pro-» + «duct» → «product»).
+ */
+function joinPdfItems(items: PdfTextItem[]): string {
+  let out = "";
+  let prevEnd: number | null = null;
+  let prevY: number | null = null;
+  for (const item of items) {
+    const str = item.str ?? "";
+    const x = item.transform?.[4] ?? 0;
+    const y = item.transform?.[5] ?? 0;
+    const size = item.height && item.height > 0 ? item.height : 10;
+    if (str) {
+      if (prevY !== null && Math.abs(y - prevY) > size * 0.5) {
+        if (/[A-Za-z]-\n?$/.test(out) && /^[a-z]/.test(str)) {
+          out = out.replace(/-\n?$/, "");
+        } else if (!/\n$/.test(out)) {
+          out += "\n";
+        }
+      } else if (
+        prevEnd !== null &&
+        x - prevEnd > size * 0.15 &&
+        !/\s$/.test(out) &&
+        !/^\s/.test(str)
+      ) {
+        out += " ";
+      }
+      out += str;
+      prevEnd = x + (item.width ?? 0);
+      prevY = y;
+    }
+    if (item.hasEOL) {
+      if (!/\n$/.test(out)) out += "\n";
+      // Se conserva la posición Y: el siguiente fragmento la compara para
+      // saber si cambió de línea y poder unir un guion de fin de línea.
+      prevEnd = null;
+    }
+  }
+  return out;
+}
+
 export default function TextoPropioPage() {
   const [step, setStep] = React.useState<Step>("entrada");
   const [text, setText] = React.useState("");
@@ -403,8 +457,9 @@ export default function TextoPropioPage() {
       for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
         const page = await doc.getPage(pageNum);
         const content = await page.getTextContent();
-        const items = content.items as { str?: string }[];
-        extracted += items.map((item) => item.str ?? "").join(" ") + "\n\n";
+        extracted += joinPdfItems(
+          content.items as PdfTextItem[]
+        ) + "\n\n";
       }
       const clean = extracted.trim();
       if (!clean) {

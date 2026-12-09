@@ -14,6 +14,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  X,
   Square,
   Timer,
   Type,
@@ -274,14 +275,14 @@ export function ReadingView({
     textScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, [safeIndex, mode]);
 
-  // Al seleccionar una palabra, el panel se trae a la vista (útil en pantallas pequeñas).
+  // Con una palabra abierta, Escape cierra su significado.
   React.useEffect(() => {
-    if (selected) {
-      panelRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
-    }
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelected(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [selected]);
 
   // En pantalla completa: Escape sale y el fondo deja de hacer scroll.
@@ -446,19 +447,28 @@ export function ReadingView({
       }
       const active = i === activeIndex;
       if (t.keyword) {
+        // span con rol de botón: a diferencia de <button>, el texto sigue
+        // siendo seleccionable y copiable como texto normal.
         parts.push(
-          <button
+          <span
             key={`w${i}`}
-            type="button"
+            role="button"
+            tabIndex={0}
             onClick={() => handleWord(t)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                handleWord(t);
+              }
+            }}
             data-active={active || undefined}
             className={cn(
-              "rounded-sm px-0.5 font-medium text-primary underline decoration-primary/40 decoration-dotted underline-offset-4 transition-colors hover:decoration-solid hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "cursor-pointer rounded-[2px] font-semibold text-primary underline decoration-primary/50 decoration-dotted underline-offset-4 transition-colors hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active && "bg-[hsl(var(--highlight))] text-foreground decoration-solid"
             )}
           >
             {t.raw}
-          </button>
+          </span>
         );
       } else {
         parts.push(
@@ -466,7 +476,7 @@ export function ReadingView({
             key={`w${i}`}
             data-active={active || undefined}
             className={cn(
-              "rounded-sm px-0.5 transition-colors",
+              "transition-colors",
               active && "bg-[hsl(var(--highlight))]"
             )}
           >
@@ -577,14 +587,28 @@ export function ReadingView({
     return (
       <div
         ref={panelRef}
-        role="region"
+        role={side ? "region" : "dialog"}
+        aria-label="Significado de la palabra"
         aria-live="polite"
         className={cn(
           side
             ? "scroll-fina border-t px-5 pb-6 pt-4 sm:px-6 xl:min-h-0 xl:w-80 xl:shrink-0 xl:overflow-y-auto xl:border-l xl:border-t-0 xl:px-6 xl:pb-6"
-            : "border-t px-5 pb-5 pt-4 sm:px-6"
+            : "animate-fade-in-up fixed inset-x-0 bottom-0 z-[70] max-h-[62dvh] overflow-y-auto rounded-t-2xl border-t bg-background px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-16px_40px_-18px_hsl(var(--foreground)/0.45)] sm:bottom-6 sm:left-1/2 sm:w-[30rem] sm:-translate-x-1/2 sm:rounded-2xl sm:border sm:pb-5"
         )}
       >
+        {!side && (
+          <div className="mb-2 flex items-center justify-between">
+            <span className="mx-auto h-1 w-10 rounded-full bg-border sm:hidden" aria-hidden />
+            <button
+              type="button"
+              onClick={() => setSelected(null)}
+              aria-label="Cerrar"
+              className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        )}
         {selected ? (
           <Card className="animate-fade-in-up border-l-2 border-l-primary bg-muted/30">
             <CardContent className="space-y-3 p-5">
