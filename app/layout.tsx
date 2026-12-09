@@ -52,12 +52,12 @@ export default function RootLayout({
           <SiteHeader />
           <main
             id="contenido"
-            className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8"
+            className="mx-auto w-full max-w-6xl flex-1 py-8 pl-[4.5rem] pr-4 sm:pl-[5rem] sm:pr-6 lg:pr-8"
           >
             {children}
           </main>
           <footer className="border-t">
-            <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-4 py-4 text-xs text-muted-foreground sm:px-6 lg:px-8">
+            <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1 py-4 pl-[4.5rem] pr-4 text-xs text-muted-foreground sm:pl-[5rem] sm:pr-6">
               <span className="font-semibold tracking-tight text-foreground/70">
                 Linguae
               </span>
