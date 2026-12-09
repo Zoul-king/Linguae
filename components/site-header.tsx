@@ -24,13 +24,11 @@ function RailLink({
   icon: Icon,
   label,
   active,
-  exact,
 }: {
   href: string;
   icon: typeof BookOpenText;
   label: string;
   active: boolean;
-  exact: boolean;
 }) {
   return (
     <Link
@@ -79,7 +77,6 @@ export function SiteHeader() {
             href={href}
             icon={icon}
             label={label}
-            exact={exact}
             active={exact ? pathname === href : pathname.startsWith(href)}
           />
         ))}

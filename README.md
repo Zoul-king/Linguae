@@ -37,6 +37,8 @@ Los componentes base (`button`, `card`, `input`, `select`, etc.) siguen el estil
 - [x] Lecturas precargadas para cada combinación disponible.
 - [x] Palabras clave resaltadas en la lectura, con una lista por bloque: sinónimo visible y significado en español oculto hasta tocarlo.
 - [x] Al tocar una palabra: sinónimo, definición, oración traducida con la palabra en inglés y opción para ver la palabra en español.
+- [x] Cualquier palabra se puede tocar. Si no está en el catálogo, se busca su definición (dictionaryapi.dev) y su traducción (MyMemory). Solo se envía la palabra, nunca el texto.
+- [x] Ajustes de lectura («Aa»): tipografía sans o serif y fondo papel, sepia u oscuro.
 - [x] Guardar palabras en una lista personal, con su oración de origen y la fecha.
 - [x] Página aparte (`/lista`) para revisar la lista personal, con aviso de que vive solo en este navegador.
 - [x] Entrada de texto propio, pegado o en PDF (`/texto-propio`), con vista previa antes de leerlo. Sin ajuste de nivel y sin traducción con hueco (no hay IA que la genere).
@@ -117,6 +119,8 @@ Abre <http://localhost:3000>.
 No hay variables de entorno ni base de datos en esta versión.
 
 ## Advertencias conocidas (diseñadas así)
+
+- La búsqueda de palabras que no están en el catálogo usa dictionaryapi.dev y MyMemory, dos servicios externos sin cuenta. Si no hay conexión o el servicio falla, la app lo indica y sigue funcionando con el catálogo local.
 
 - La lista personal se pierde si el usuario cambia de equipo o borra los datos del navegador. La página `/lista` lo advierte claramente.
 - El texto propio no se ajusta al nivel del usuario y puede ser difícil para alumnos de niveles bajos. La página `/texto-propio` lo dice claramente.

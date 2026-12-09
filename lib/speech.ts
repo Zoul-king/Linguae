@@ -162,7 +162,6 @@ interface Chunk {
 const MAX_CHUNK = 220;
 
 const CLOSING = /["'”’)\]]/;
-const PAUSE = /[.!?\n]/;
 
 /**
  * Divide el texto en oraciones (conservando la puntuación final, que es la

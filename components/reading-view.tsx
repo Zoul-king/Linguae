@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { dictionary, type Keyword } from "@/lib/content";
+import { lookupWord } from "@/lib/define";
 import { db } from "@/lib/db";
 import {
   pauseSpeech,
@@ -47,7 +48,18 @@ interface WordInfo {
   sentence?: string;
   /** true cuando la palabra no está en el catálogo local. */
   missing?: boolean;
+  /** true mientras se busca el significado en servicios externos. */
+  loading?: boolean;
 }
+
+/** Temas de la superficie de lectura (solo el texto, no toda la página). */
+const READER_THEMES = {
+  papel: { label: "Papel", bg: "#fbf8f1", fg: "#1f1b16" },
+  sepia: { label: "Sepia", bg: "#f4ecd8", fg: "#3b2f1e" },
+  oscuro: { label: "Oscuro", bg: "#171513", fg: "#e6dfd0" },
+} as const;
+type ReaderTheme = keyof typeof READER_THEMES;
+type ReaderFont = "sans" | "serif";
 
 interface Token {
   /** Texto tal como aparece en la lectura. */
@@ -230,6 +242,11 @@ export function ReadingView({
   const [progress, setProgress] = React.useState(0);
   /** Palabras cuyo significado en español ya se mostró (clave: la palabra en minúsculas). */
   const [revealed, setRevealed] = React.useState<Set<string>>(() => new Set());
+  const [readerTheme, setReaderTheme] = React.useState<ReaderTheme>("papel");
+  const [readerFont, setReaderFont] = React.useState<ReaderFont>("sans");
+  const [aaOpen, setAaOpen] = React.useState(false);
+  /** Número de búsqueda: evita que una respuesta tardía reemplace a otra palabra. */
+  const lookupSeq = React.useRef(0);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const textScrollRef = React.useRef<HTMLDivElement>(null);
 
@@ -371,7 +388,27 @@ export function ReadingView({
     }
   }
 
+  /** Busca en servicios externos y completa la tarjeta si la palabra sigue abierta. */
+  async function lookupRemote(token: Token) {
+    const seq = ++lookupSeq.current;
+    setSelected({ word: token.raw, loading: true });
+    const result = await lookupWord(token.word);
+    if (seq !== lookupSeq.current) return;
+    setSelected((prev) => {
+      if (!prev || prev.word !== token.raw) return prev;
+      if (!result) return { word: token.raw, missing: true };
+      return {
+        word: token.raw,
+        synonym: result.synonyms.join(", ") || undefined,
+        definition: result.definition,
+        spanish: result.spanish,
+        sentence: sentenceWith(text, token.word),
+      };
+    });
+  }
+
   function handleWord(token: Token) {
+    lookupSeq.current++;
     setShowSpanish(false);
     setSaved(null);
     if (useDictionary) {
@@ -386,12 +423,15 @@ export function ReadingView({
           sentence: sentenceWith(text, token.word),
         });
       } else {
-        setSelected({ word: token.raw, missing: true });
+        void lookupRemote(token);
       }
       return;
     }
     const k = keywordMap.get(token.word);
-    if (!k) return;
+    if (!k) {
+      void lookupRemote(token);
+      return;
+    }
     setSelected({
       word: k.word,
       synonym: k.synonym,
@@ -474,9 +514,18 @@ export function ReadingView({
         parts.push(
           <span
             key={`w${i}`}
+            role="button"
+            tabIndex={0}
+            onClick={() => handleWord(t)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                handleWord(t);
+              }
+            }}
             data-active={active || undefined}
             className={cn(
-              "transition-colors",
+              "cursor-pointer rounded-[2px] transition-colors hover:bg-black/5 dark:hover:bg-white/10",
               active && "bg-[hsl(var(--highlight))]"
             )}
           >
@@ -612,7 +661,14 @@ export function ReadingView({
         {selected ? (
           <Card className="animate-fade-in-up border-l-2 border-l-primary bg-muted/30">
             <CardContent className="space-y-3 p-5">
-              {selected.missing ? (
+              {selected.loading ? (
+                <>
+                  <h4 className="text-xl font-bold">{selected.word}</h4>
+                  <p className="text-sm text-muted-foreground">
+                    Buscando el significado de «{selected.word}»…
+                  </p>
+                </>
+              ) : selected.missing ? (
                 <>
                   <div className="flex flex-wrap items-center gap-2">
                     <h4 className="text-xl font-bold">{selected.word}</h4>
@@ -623,8 +679,8 @@ export function ReadingView({
                     />
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    «{selected.word}» no está en el catálogo local. Prueba
-                    con otra palabra.
+                    No encontramos un significado para «{selected.word}».
+                    Revisa que esté bien escrita.
                   </p>
                 </>
               ) : (
@@ -754,6 +810,78 @@ export function ReadingView({
     );
   }
 
+  /** Botón «Aa» con tipografía y fondo de la lectura. */
+  function renderAaButton() {
+    const fonts: { id: ReaderFont; label: string }[] = [
+      { id: "sans", label: "Sans" },
+      { id: "serif", label: "Serif" },
+    ];
+    const themes = (Object.keys(READER_THEMES) as ReaderTheme[]).map((id) => ({
+      id,
+      label: READER_THEMES[id].label,
+    }));
+    const option = (active: boolean) =>
+      cn(
+        "flex-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active
+          ? "bg-primary text-primary-foreground"
+          : "text-muted-foreground hover:text-foreground"
+      );
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setAaOpen((v) => !v)}
+          aria-expanded={aaOpen}
+          aria-label="Ajustes de lectura"
+          className="inline-flex h-8 items-center justify-center rounded-full border bg-background px-3 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Aa
+        </button>
+        {aaOpen && (
+          <div
+            role="dialog"
+            aria-label="Ajustes de lectura"
+            className="animate-fade-in-up absolute right-0 top-full z-30 mt-2 w-64 space-y-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg"
+          >
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-muted-foreground">Tipografía</p>
+              <div className="flex gap-1 rounded-full border bg-background p-0.5">
+                {fonts.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={readerFont === f.id}
+                    onClick={() => setReaderFont(f.id)}
+                    className={option(readerFont === f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-muted-foreground">Fondo</p>
+              <div className="flex gap-1 rounded-full border bg-background p-0.5">
+                {themes.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={readerTheme === t.id}
+                    onClick={() => setReaderTheme(t.id)}
+                    className={option(readerTheme === t.id)}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
   function renderCard(heightClass: string, wide: boolean) {
     return (
       <Card
@@ -805,7 +933,10 @@ export function ReadingView({
                 {readingMinutes} min de lectura
               </span>
             </div>
-            {renderModeToggle()}
+            <div className="relative flex items-center gap-2">
+              {renderAaButton()}
+              {renderModeToggle()}
+            </div>
           </div>
         </div>
 
@@ -912,11 +1043,19 @@ export function ReadingView({
               <div
                 ref={textScrollRef}
                 onScroll={handleTextScroll}
+                style={{
+                  backgroundColor: READER_THEMES[readerTheme].bg,
+                  color: READER_THEMES[readerTheme].fg,
+                  fontFamily:
+                    readerFont === "sans"
+                      ? "var(--font-inter), system-ui, sans-serif"
+                      : "Georgia, 'Times New Roman', serif",
+                }}
                 className="scroll-fina min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8 xl:px-10"
               >
                 <p
                   className={cn(
-                    "mx-auto max-w-[62ch] font-sans leading-[1.75] text-pretty whitespace-pre-line transition-[font-size] duration-200",
+                    "mx-auto max-w-[62ch] leading-[1.75] text-pretty whitespace-pre-line transition-[font-size] duration-200",
                     fontScale === 0 && "text-[1.02rem]",
                     fontScale === 1 && "text-[1.125rem] sm:text-xl",
                     fontScale === 2 && "text-xl sm:text-[1.6rem] sm:leading-[1.7]"
