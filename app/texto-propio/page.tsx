@@ -38,13 +38,16 @@ function StepIndicator({ current }: { current: Step }) {
           <React.Fragment key={step.id}>
             {i > 0 && (
               <span
-                className="h-px w-6 bg-border"
                 aria-hidden
+                className={cn(
+                  "h-px w-6 transition-colors duration-300",
+                  done ? "bg-primary/60" : "bg-border"
+                )}
               />
             )}
             <li
               className={cn(
-                "flex items-center gap-1.5 font-medium",
+                "flex items-center gap-1.5 font-medium transition-colors duration-300",
                 active
                   ? "text-foreground"
                   : done
@@ -55,7 +58,7 @@ function StepIndicator({ current }: { current: Step }) {
             >
               <span
                 className={cn(
-                  "flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold",
+                  "flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold transition-colors duration-300",
                   active
                     ? "bg-primary text-primary-foreground"
                     : done
@@ -128,51 +131,41 @@ export default function TextoPropioPage() {
 
   return (
     <div className="space-y-6">
-      <section className="space-y-2">
+      <section className="animate-fade-in-up space-y-2">
         <h1 className="text-3xl font-bold tracking-tight">Texto propio</h1>
         <p className="text-muted-foreground">
-          Lee cualquier texto en inglés: escríbelo, pégalo o súbelo en PDF. El
-          texto se procesa en tu navegador y no se envía a ningún servidor.
+          Escribe, pega o sube un PDF en inglés. Todo se procesa en tu
+          navegador.
         </p>
       </section>
 
       <StepIndicator current={step} />
 
-      <Card className="border-[hsl(var(--oro))]/60 bg-[hsl(var(--oro))]/10">
-        <CardContent className="flex gap-3 pt-6 text-sm">
-          <AlertTriangle
-            className="h-5 w-5 shrink-0 text-[hsl(var(--oro))]"
-            aria-hidden
-          />
-          <p>
-            Ten en cuenta: el texto propio no se ajusta a tu nivel, así que puede
-            ser difícil si estás en niveles bajos. Tampoco incluye traducción con
-            hueco: esa traducción se escribe a mano para cada lectura del
-            catálogo, y no se puede generar automáticamente sin inteligencia
-            artificial. Al tocar una palabra verás su sinónimo y definición solo
-            si ya existen en el catálogo local.
-          </p>
-        </CardContent>
-      </Card>
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <AlertTriangle
+          className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(var(--oro))]"
+          aria-hidden
+        />
+        El texto propio no se adapta a tu nivel; la traducción con hueco solo
+        existe en las lecturas del catálogo.
+      </p>
 
       {step === "entrada" && (
-        <Card>
+        <Card className="animate-fade-in-up">
           <CardHeader>
-            <CardTitle>Escribe, pega o sube tu texto</CardTitle>
-            <CardDescription>
-              En inglés. Máximo unas cuantas páginas para que la lectura en voz
-              alta funcione bien.
-            </CardDescription>
+            <CardTitle>Tu texto en inglés</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="texto">Tu texto en inglés</Label>
+              <Label htmlFor="texto" className="sr-only">
+                Tu texto en inglés
+              </Label>
               <Textarea
                 id="texto"
-                rows={8}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="Pega aquí tu texto en inglés…"
+                className="min-h-[38dvh] resize-y text-base leading-relaxed sm:min-h-[42dvh]"
               />
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -208,16 +201,13 @@ export default function TextoPropioPage() {
       )}
 
       {step === "vista-previa" && (
-        <Card>
+        <Card className="animate-fade-in-up">
           <CardHeader>
             <CardTitle>Vista previa</CardTitle>
-            <CardDescription>
-              Revisa el texto antes de leerlo. Toca cualquier palabra para ver si
-              está en el catálogo local.
-            </CardDescription>
+            <CardDescription>Toca cualquier palabra para consultarla.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-4 font-serif text-sm leading-relaxed">
+            <div className="scroll-fina max-h-[45dvh] overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-4 font-serif text-sm leading-relaxed sm:text-base">
               {text}
             </div>
             <div className="flex flex-wrap gap-3">
@@ -235,7 +225,7 @@ export default function TextoPropioPage() {
       {step === "lectura" && (
         <ReadingView
           title="Tu texto"
-          description="Palabras del catálogo: resaltadas. Toca cualquier palabra para consultarla."
+          description="Toca cualquier palabra para consultarla en el catálogo local."
           text={text}
           source="Texto propio"
           useDictionary

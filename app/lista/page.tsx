@@ -60,30 +60,23 @@ export default function ListaPage() {
 
   return (
     <div className="space-y-6">
-      <section className="space-y-2">
+      <section className="animate-fade-in-up space-y-2">
         <h1 className="text-3xl font-bold tracking-tight">
           Mi lista de palabras
         </h1>
         <p className="text-muted-foreground">
-          Las palabras que guardas mientras lees, con su oración de origen y la
-          fecha en que las guardaste.
+          Las palabras que guardas mientras lees, con su oración de origen.
         </p>
       </section>
 
-      <Card className="border-[hsl(var(--oro))]/60 bg-[hsl(var(--oro))]/10">
-        <CardContent className="flex gap-3 pt-6 text-sm">
-          <AlertTriangle
-            className="h-5 w-5 shrink-0 text-[hsl(var(--oro))]"
-            aria-hidden
-          />
-          <p>
-            Esta lista vive únicamente en este navegador (no hay cuenta de
-            usuario todavía). Si cambias de equipo, usas otro navegador o borras
-            los datos de navegación, la lista se pierde. Cuando llegue el inicio
-            de sesión, se guardará en la nube.
-          </p>
-        </CardContent>
-      </Card>
+      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <AlertTriangle
+          className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(var(--oro))]"
+          aria-hidden
+        />
+        Tu lista vive solo en este navegador; si borras los datos o cambias de
+        equipo, se pierde.
+      </p>
 
       {words === undefined ? (
         <p className="text-muted-foreground">Cargando tu lista…</p>
@@ -93,8 +86,7 @@ export default function ListaPage() {
             <ListPlus className="h-10 w-10 text-muted-foreground" aria-hidden />
             <p className="font-medium">Todavía no guardas ninguna palabra.</p>
             <p className="max-w-md text-sm text-muted-foreground">
-              Ve a una lectura, toca una palabra resaltada y elige «Guardar en mi
-              lista».
+              Toca una palabra resaltada en una lectura y guárdala.
             </p>
             <Link
               href="/"
