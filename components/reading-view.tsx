@@ -11,6 +11,8 @@ import {
   Pause,
   Play,
   Square,
+  Timer,
+  Type,
   Volume2,
 } from "lucide-react";
 
@@ -143,6 +145,8 @@ export function ReadingView({
   const [playing, setPlaying] = React.useState(false);
   const [paused, setPaused] = React.useState(false);
   const [rate, setRate] = React.useState(1);
+  /** Tamaño de letra del texto: 0 normal, 1 grande, 2 muy grande. */
+  const [fontScale, setFontScale] = React.useState(1);
   const [boundary, setBoundary] = React.useState<number | null>(null);
   /** Modo pantalla completa: la lectura ocupa todo el dispositivo. */
   const [immersive, setImmersive] = React.useState(false);
@@ -199,6 +203,13 @@ export function ReadingView({
     setPlaying(false);
     setPaused(false);
     setBoundary(null);
+  }
+
+  /** Reproduce solo la palabra elegida (interrumpe la lectura en curso). */
+  function hearWord() {
+    if (!selected) return;
+    handleStop();
+    speak({ text: selected.word, rate });
   }
 
   function speakFrom(from: number) {
@@ -289,6 +300,10 @@ export function ReadingView({
     setSaved(info.word);
   }
 
+  /** Estadísticas del texto: número de palabras y duración estimada. */
+  const wordCount = tokens.length;
+  const readingMinutes = Math.max(1, Math.round(wordCount / 130));
+
   const activeIndex =
     boundary == null
       ? -1
@@ -365,7 +380,14 @@ export function ReadingView({
         )}
       >
         {/* Barra de progreso de lectura */}
-        <div className="h-0.5 w-full shrink-0 bg-muted" aria-hidden>
+        <div
+          className="h-0.5 w-full shrink-0 bg-muted"
+          role="progressbar"
+          aria-label="Progreso de lectura"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress * 100)}
+        >
           <div
             className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--oro))] transition-[width] duration-150"
             style={{ width: `${Math.round(progress * 100)}%` }}
@@ -387,6 +409,16 @@ export function ReadingView({
           {description ? (
             <CardDescription>{description}</CardDescription>
           ) : null}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-sm text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <Type className="h-3.5 w-3.5" aria-hidden />
+              {wordCount} palabras
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Timer className="h-3.5 w-3.5" aria-hidden />~
+              {readingMinutes} min de lectura
+            </span>
+          </div>
         </CardHeader>
 
         {/* Barra de audio: siempre visible mientras se lee */}
@@ -433,6 +465,31 @@ export function ReadingView({
               {rate.toFixed(1)}x
             </span>
           </div>
+          {/* Tamaño de letra del texto */}
+          <div
+            className="flex items-center gap-0.5 rounded-full border bg-background/70 p-0.5"
+            role="group"
+            aria-label="Tamaño de letra"
+          >
+            <button
+              type="button"
+              onClick={() => setFontScale((s) => Math.max(0, s - 1))}
+              disabled={fontScale === 0}
+              aria-label="Letra más pequeña"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent"
+            >
+              A−
+            </button>
+            <button
+              type="button"
+              onClick={() => setFontScale((s) => Math.min(2, s + 1))}
+              disabled={fontScale === 2}
+              aria-label="Letra más grande"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent"
+            >
+              A+
+            </button>
+          </div>
         </div>
         {!hasSpeech && (
           <p className="border-b bg-muted/20 px-5 py-2 text-sm text-destructive">
@@ -447,7 +504,14 @@ export function ReadingView({
             onScroll={handleTextScroll}
             className="scroll-fina min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6"
           >
-            <p className="mx-auto max-w-[62ch] font-serif text-[1.05rem] leading-loose sm:text-lg">
+            <p
+              className={cn(
+                "mx-auto max-w-[62ch] font-serif leading-loose transition-[font-size] duration-200",
+                fontScale === 0 && "text-base sm:text-[1.05rem]",
+                fontScale === 1 && "text-lg sm:text-xl",
+                fontScale === 2 && "text-xl sm:text-2xl"
+              )}
+            >
               {renderedText}
             </p>
           </div>
@@ -457,18 +521,45 @@ export function ReadingView({
               <Card className="animate-fade-in-up border-l-2 border-l-primary bg-muted/30">
                 <CardContent className="space-y-3 p-5">
                   {selected.missing ? (
-                    <p className="text-sm text-muted-foreground">
-                      «{selected.word}» no está en el catálogo local. Prueba
-                      con otra palabra.
-                    </p>
+                    <>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-xl font-bold">{selected.word}</h4>
+                        {hasSpeech && (
+                          <button
+                            type="button"
+                            onClick={hearWord}
+                            aria-label={`Escuchar la palabra ${selected.word}`}
+                            title="Escuchar"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-input bg-background text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <Volume2 className="h-4 w-4" aria-hidden />
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        «{selected.word}» no está en el catálogo local. Prueba
+                        con otra palabra.
+                      </p>
+                    </>
                   ) : (
                     <>
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h4 className="text-xl font-bold">{selected.word}</h4>
+                        {hasSpeech && (
+                          <button
+                            type="button"
+                            onClick={hearWord}
+                            aria-label={`Escuchar la palabra ${selected.word}`}
+                            title="Escuchar"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-input bg-background text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <Volume2 className="h-4 w-4" aria-hidden />
+                          </button>
+                        )}
                         {selected.synonym && (
-                          <p className="text-sm text-muted-foreground">
+                          <Badge variant="secondary" className="font-normal">
                             ≈ {selected.synonym}
-                          </p>
+                          </Badge>
                         )}
                       </div>
                       {selected.definition && (

@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, FileText } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, FileText, Sparkles } from "lucide-react";
 
 import { ReadingView } from "@/components/reading-view";
 import { Button } from "@/components/ui/button";
@@ -140,6 +141,25 @@ export default function TextoPropioPage() {
       </section>
 
       <StepIndicator current={step} />
+
+      <div className="animate-fade-in-up rounded-lg border bg-[hsl(var(--maya)/0.08)] px-4 py-2.5">
+        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <Sparkles
+            className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(var(--maya))]"
+            aria-hidden
+          />
+          <span>
+            ¿Sin texto a la mano? Copia un pedido listo para tu IA en{" "}
+            <Link
+              href="/"
+              className="font-medium text-primary underline underline-offset-2 hover:opacity-80"
+            >
+              Lecturas
+            </Link>{" "}
+            y pega aquí el texto que te regrese.
+          </span>
+        </p>
+      </div>
 
       <p className="flex items-start gap-2 text-sm text-muted-foreground">
         <AlertTriangle
