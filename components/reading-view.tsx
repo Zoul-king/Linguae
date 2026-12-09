@@ -27,6 +27,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { dictionary, type Keyword } from "@/lib/content";
 import { lookupWord } from "@/lib/define";
+import {
+  loadNeuralVoice,
+  NeuralPlayer,
+  neuralSupported,
+} from "@/lib/neural-voice";
 import { db } from "@/lib/db";
 import {
   pauseSpeech,
@@ -60,6 +65,9 @@ const READER_THEMES = {
 } as const;
 type ReaderTheme = keyof typeof READER_THEMES;
 type ReaderFont = "sans" | "serif";
+/** Voz del sistema (siempre disponible) o voz natural descargada (opcional). */
+type VoiceMode = "estandar" | "natural";
+type NeuralStatus = "idle" | "loading" | "ready" | "error";
 
 interface Token {
   /** Texto tal como aparece en la lectura. */
@@ -247,6 +255,11 @@ export function ReadingView({
   const [aaOpen, setAaOpen] = React.useState(false);
   /** Número de búsqueda: evita que una respuesta tardía reemplace a otra palabra. */
   const lookupSeq = React.useRef(0);
+  const [voice, setVoice] = React.useState<VoiceMode>("estandar");
+  const [neuralStatus, setNeuralStatus] = React.useState<NeuralStatus>("idle");
+  const [neuralProgress, setNeuralProgress] = React.useState(0);
+  const [voiceError, setVoiceError] = React.useState<string | null>(null);
+  const playerRef = React.useRef<NeuralPlayer | null>(null);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const textScrollRef = React.useRef<HTMLDivElement>(null);
 
@@ -262,7 +275,10 @@ export function ReadingView({
 
   React.useEffect(() => {
     setHasSpeech(speechSupported());
-    return () => stopSpeech();
+    return () => {
+      stopSpeech();
+      playerRef.current?.stop();
+    };
   }, []);
 
   // Al cambiar de texto se reinicia todo: selección, voz, bloque y pantalla completa.
@@ -278,11 +294,13 @@ export function ReadingView({
     setBlockIndex(0);
     setRevealed(new Set());
     stopSpeech();
+    playerRef.current?.stop();
   }, [text]);
 
   // Al cambiar de bloque o de modo se detiene la voz y se sube al inicio del texto.
   React.useEffect(() => {
     stopSpeech();
+    playerRef.current?.stop();
     setPlaying(false);
     setPaused(false);
     setBoundary(null);
@@ -319,6 +337,7 @@ export function ReadingView({
 
   function handleStop() {
     stopSpeech();
+    playerRef.current?.stop();
     setPlaying(false);
     setPaused(false);
     setBoundary(null);
@@ -331,8 +350,8 @@ export function ReadingView({
     speak({ text: selected.word, rate });
   }
 
-  /** Lee desde un carácter hasta el final del bloque (o del texto en modo completo). */
-  function speakFrom(from: number) {
+  /** Voz del sistema: lee desde un carácter hasta el final del bloque (o del texto). */
+  function speakStandard(from: number) {
     speak({
       text,
       rate,
@@ -350,9 +369,61 @@ export function ReadingView({
     setBoundary(from);
   }
 
+  /** Voz natural: descarga el modelo la primera vez y reproduce por fragmentos. */
+  async function speakNatural(from: number) {
+    setPlaying(true);
+    setPaused(false);
+    setBoundary(from);
+    setVoiceError(null);
+    let model;
+    try {
+      if (neuralStatus !== "ready") setNeuralStatus("loading");
+      model = await loadNeuralVoice(setNeuralProgress);
+    } catch {
+      setNeuralStatus("error");
+      setVoiceError(
+        "No pudimos cargar la voz natural. Seguimos con la voz del navegador."
+      );
+      setPlaying(false);
+      speakStandard(from);
+      return;
+    }
+    setNeuralStatus("ready");
+    if (!playerRef.current) playerRef.current = new NeuralPlayer(model);
+    void playerRef.current.play({
+      text: text.slice(from, rangeEnd ?? text.length),
+      offset: from,
+      rate,
+      onSentence: setBoundary,
+      onEnd: () => {
+        setPlaying(false);
+        setPaused(false);
+        setBoundary(null);
+      },
+    });
+  }
+
+  function speakFrom(from: number) {
+    if (voice === "natural") {
+      void speakNatural(from);
+    } else {
+      speakStandard(from);
+    }
+  }
+
   function handlePlay() {
     if (!playing) {
       speakFrom(rangeStart);
+      return;
+    }
+    if (voice === "natural") {
+      if (paused) {
+        playerRef.current?.resume();
+        setPaused(false);
+      } else {
+        playerRef.current?.pause();
+        setPaused(true);
+      }
       return;
     }
     if (paused) {
@@ -362,6 +433,13 @@ export function ReadingView({
       pauseSpeech();
       setPaused(true);
     }
+  }
+
+  function changeVoice(next: VoiceMode) {
+    if (next === voice) return;
+    handleStop();
+    setVoice(next);
+    setVoiceError(null);
   }
 
   // Cambiar la velocidad mientras se lee reinicia la lectura desde la palabra actual.
@@ -958,6 +1036,39 @@ export function ReadingView({
             )}
             {playing ? (paused ? "Reanudar" : "Pausar") : isBlockMode ? "Escuchar bloque" : "Escuchar"}
           </Button>
+          <div
+            role="group"
+            aria-label="Tipo de voz"
+            className="flex items-center gap-0.5 rounded-full border bg-background/70 p-0.5"
+          >
+            {(
+              [
+                { id: "estandar", label: "Estándar" },
+                { id: "natural", label: "Natural" },
+              ] as { id: VoiceMode; label: string }[]
+            ).map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                aria-pressed={voice === v.id}
+                disabled={v.id === "natural" && !neuralSupported()}
+                onClick={() => changeVoice(v.id)}
+                title={
+                  v.id === "natural"
+                    ? "Voz natural (Kokoro). La primera vez descarga unos 90 MB y después queda en caché."
+                    : "Voz del navegador"
+                }
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
+                  voice === v.id
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
           {playing && (
             <Button
               variant="outline"
@@ -1025,6 +1136,16 @@ export function ReadingView({
             {immersive ? "Salir" : "Pantalla completa"}
           </button>
         </div>
+        {voice === "natural" && neuralStatus === "loading" && (
+          <p className="border-b bg-muted/20 px-5 py-2 text-sm text-muted-foreground">
+            Descargando la voz natural: {neuralProgress}%. Solo pasa la primera vez.
+          </p>
+        )}
+        {voiceError && (
+          <p className="border-b bg-muted/20 px-5 py-2 text-sm text-destructive">
+            {voiceError}
+          </p>
+        )}
         {!hasSpeech && (
           <p className="border-b bg-muted/20 px-5 py-2 text-sm text-destructive">
             Tu navegador no soporta lectura en voz alta (Web Speech API).
