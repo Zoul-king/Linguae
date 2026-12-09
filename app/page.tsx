@@ -8,13 +8,17 @@ import {
   BookOpenText,
   Check,
   ChevronDown,
-  Clock3,
   Copy,
+  FileText,
   FileUp,
+  Ruler,
+  Search,
+  SearchX,
   Shuffle,
   Sparkles,
   Tag,
   Tags,
+  Target,
   X,
 } from "lucide-react";
 
@@ -28,19 +32,27 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import {
   CATEGORY_LABELS,
   LEVELS,
-  findReading,
-  getTenses,
-  getTopics,
   readings,
   type Category,
   type Level,
   type Reading,
 } from "@/lib/content";
+import {
+  FORMATS,
+  GRAMMAR_GROUPS,
+  LENGTHS,
+  VOCAB_GROUPS,
+  VOCAB_KINDS,
+  type FormatId,
+  type LengthId,
+  type TopicGroup,
+} from "@/lib/topics";
 import { cn } from "@/lib/utils";
 
 /* Descripción corta de cada nivel CEFR, para orientar sin tecnicismos. */
@@ -59,46 +71,84 @@ const CATEGORY_META: {
   label: string;
   icon: typeof BookMarked;
   description: string;
+  options: number;
 }[] = [
   {
     id: "gramatica",
     label: "Gramática",
     icon: BookMarked,
     description:
-      "Textos que repiten un tiempo verbal para que lo domines en contexto.",
+      "Todos los puntos: tiempos, modales, condicionales, phrasal verbs…",
+    options: GRAMMAR_GROUPS.reduce((n, g) => n + g.items.length, 0),
   },
   {
     id: "vocabulario",
     label: "Vocabulario",
     icon: Tags,
     description:
-      "Palabras clave de un tema concreto para ampliar tu léxico.",
+      "Temas de léxico: comida, viajes, trabajo, salud, tecnología…",
+    options: VOCAB_GROUPS.reduce((n, g) => n + g.items.length, 0),
   },
 ];
 
+const GRAMMAR_COUNT = GRAMMAR_GROUPS.reduce((n, g) => n + g.items.length, 0);
+const VOCAB_COUNT = VOCAB_GROUPS.reduce((n, g) => n + g.items.length, 0);
+
+/** Normaliza texto para buscar sin acentos ni mayúsculas. */
+function normalize(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+interface Selection {
+  level: Level;
+  category: Category;
+  /** Punto de gramática o tema de vocabulario. */
+  focus: string;
+  /** Tema del texto (gramática) o tipo de vocabulario. */
+  extra: string;
+  length: LengthId;
+  format: FormatId;
+}
+
 /** Arma el pedido (prompt) que el usuario puede copiar y llevar a su IA. */
-function buildPrompt(
-  level: Level,
-  category: Category,
-  topic: string,
-  tense: string
-): string {
-  const enfoque =
-    category === "gramatica"
-      ? `gramática, usando sobre todo el tiempo verbal «${tense}»`
-      : `vocabulario, incluyendo palabras clave del tema «${topic}»`;
-  return [
-    "Genera un texto corto en inglés para practicar lectura, con estas características:",
+function buildPrompt(sel: Selection): string {
+  const length = LENGTHS.find((l) => l.id === sel.length)!;
+  const format = FORMATS.find((f) => f.id === sel.format)!;
+  const isGrammar = sel.category === "gramatica";
+
+  const lines = [
+    "Genera un texto en inglés para practicar lectura, con estas características:",
     "",
-    `- Nivel: ${level} del MCER (${LEVEL_LABELS[level]})`,
-    `- Tema: ${topic}`,
-    `- Enfoque: ${enfoque}`,
+    `- Nivel: ${sel.level} del MCER (${LEVEL_LABELS[sel.level]})`,
+    isGrammar
+      ? `- Punto de gramática: ${sel.focus}`
+      : `- Tema de vocabulario: ${sel.focus}`,
+    isGrammar
+      ? `- Tema del texto: ${sel.extra}`
+      : `- Tipo de vocabulario: ${sel.extra}`,
+    `- Extensión: ${length.words}`,
+    `- Formato: ${format.label.toLowerCase()}`,
     "",
     "Requisitos del texto:",
-    "- Entre 120 y 180 palabras, con un título breve.",
+    "- Un título breve al inicio.",
     "- Lenguaje claro, natural y apropiado para el nivel.",
-    "- Al final, agrega una lista de 6 palabras clave del texto con su traducción al español.",
-  ].join("\n");
+  ];
+  if (isGrammar) {
+    lines.push(
+      `- Usa de forma recurrente y clara «${sel.focus}» a lo largo del texto.`
+    );
+  } else {
+    lines.push(
+      `- Incluye vocabulario variado del tema «${sel.focus}», sobre todo ${sel.extra.toLowerCase()}.`
+    );
+  }
+  lines.push(
+    "- Al final, agrega una lista de 8 palabras clave del texto con su traducción al español."
+  );
+  return lines.join("\n");
 }
 
 /** Copia texto al portapapeles con respaldo para contextos no seguros. */
@@ -120,6 +170,112 @@ function copyToClipboard(text: string): Promise<void> {
     }
     resolve();
   });
+}
+
+/* Número de paso con círculo, reutilizado en todo el formulario. */
+function StepChip({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-sm font-medium leading-none">
+      <span
+        className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground"
+        aria-hidden
+      >
+        {n}
+      </span>
+      {children}
+    </span>
+  );
+}
+
+/**
+ * Selector de temas: buscador + grupos de opciones visibles de un vistazo.
+ * Muestra el catálogo completo para elegir sin adivinar.
+ */
+function TopicPicker({
+  groups,
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  groups: TopicGroup[];
+  value: string;
+  onChange: (label: string) => void;
+  ariaLabel: string;
+}) {
+  const [query, setQuery] = React.useState("");
+
+  const filtered = React.useMemo(() => {
+    const q = normalize(query.trim());
+    if (!q) return groups;
+    return groups
+      .map((g) => ({
+        ...g,
+        items: g.items.filter(
+          (i) => normalize(i.label).includes(q) || normalize(i.hint).includes(q)
+        ),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [groups, query]);
+
+  return (
+    <div className="overflow-hidden rounded-lg border">
+      <div className="relative border-b">
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden
+        />
+        <Input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={`Buscar entre ${groups.reduce(
+            (n, g) => n + g.items.length,
+            0
+          )} opciones…`}
+          aria-label={`Buscar en ${ariaLabel}`}
+          className="h-10 border-0 pl-9 pr-3 focus-visible:ring-0 focus-visible:ring-offset-0"
+        />
+      </div>
+      <div className="scroll-fina max-h-72 space-y-4 overflow-y-auto p-4 lg:max-h-80">
+        {filtered.length === 0 ? (
+          <p className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+            <SearchX className="h-4 w-4 shrink-0" aria-hidden />
+            Ninguna opción coincide con «{query.trim()}».
+          </p>
+        ) : (
+          filtered.map((g) => (
+            <div key={g.id} className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {g.label}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {g.items.map((item) => {
+                  const active = value === item.label;
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => onChange(item.label)}
+                      aria-pressed={active}
+                      title={item.hint}
+                      className={cn(
+                        "rounded-full border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                        active
+                          ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                          : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
+                      )}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
 }
 
 /* Fila del panel lateral: una opción de la combinación elegida. */
@@ -150,10 +306,9 @@ function SelectionRow({
         <p
           className={cn(
             "mt-1 truncate text-sm",
-            value
-              ? "font-semibold"
-              : "italic text-muted-foreground/60"
+            value ? "font-semibold" : "italic text-muted-foreground/60"
           )}
+          title={value || undefined}
         >
           {value || "Sin elegir"}
         </p>
@@ -163,31 +318,37 @@ function SelectionRow({
 }
 
 /* Panel lateral: la combinación en lista y como pedido copiable para la IA. */
-function PromptPanel({
-  level,
-  category,
-  topic,
-  tense,
-}: {
+function PromptPanel({ sel }: { sel: Omit<Selection, "level" | "category"> & {
   level: Level | "";
   category: Category | "";
-  topic: string;
-  tense: string;
-}) {
+} }) {
   const [copied, setCopied] = React.useState(false);
-  const complete = Boolean(level && category && topic && tense);
+  const complete = Boolean(
+    sel.level && sel.category && sel.focus && sel.extra
+  );
+  const isGrammar = sel.category === "gramatica";
   const prompt = React.useMemo(
     () =>
-      level && category && topic && tense
-        ? buildPrompt(level, category, topic, tense)
+      complete && sel.level && sel.category
+        ? buildPrompt({
+            level: sel.level,
+            category: sel.category,
+            focus: sel.focus,
+            extra: sel.extra,
+            length: sel.length,
+            format: sel.format,
+          })
         : "",
-    [level, category, topic, tense]
+    [complete, sel]
   );
 
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  React.useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  React.useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    []
+  );
 
   async function handleCopy() {
     if (!prompt) return;
@@ -197,12 +358,15 @@ function PromptPanel({
     timer.current = setTimeout(() => setCopied(false), 2000);
   }
 
+  const length = LENGTHS.find((l) => l.id === sel.length)!;
+  const format = FORMATS.find((f) => f.id === sel.format)!;
+
   return (
     <Card className="animate-fade-in-up lg:sticky lg:top-20">
       <CardHeader className="pb-4">
         <CardTitle className="text-lg">Tu combinación</CardTitle>
         <CardDescription>
-          Pídele un texto nuevo a tu IA favorita con esta receta.
+          Todo lo que elegiste, en vivo, como receta para tu IA.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -210,26 +374,38 @@ function PromptPanel({
           <SelectionRow
             icon={BarChart3}
             label="Nivel"
-            value={level || ""}
+            value={sel.level ? `${sel.level} · ${LEVEL_LABELS[sel.level]}` : ""}
             iconClass="bg-[hsl(var(--primary)/0.1)] text-primary"
           />
           <SelectionRow
             icon={BookMarked}
             label="Práctica"
-            value={category ? CATEGORY_LABELS[category] : ""}
+            value={sel.category ? CATEGORY_LABELS[sel.category] : ""}
             iconClass="bg-[hsl(var(--maya)/0.1)] text-[hsl(var(--maya))]"
           />
           <SelectionRow
-            icon={Tag}
-            label="Tema"
-            value={topic}
+            icon={Target}
+            label={isGrammar ? "Punto de gramática" : "Tema de vocabulario"}
+            value={sel.focus}
             iconClass="bg-[hsl(var(--rosa)/0.1)] text-[hsl(var(--rosa))]"
           />
           <SelectionRow
-            icon={Clock3}
-            label="Tiempo verbal"
-            value={tense}
+            icon={Tag}
+            label={isGrammar ? "Tema del texto" : "Tipo de vocabulario"}
+            value={sel.extra}
             iconClass="bg-[hsl(var(--oro)/0.14)] text-[hsl(var(--oro))]"
+          />
+          <SelectionRow
+            icon={Ruler}
+            label="Extensión"
+            value={`${length.label} (${length.words})`}
+            iconClass="bg-[hsl(var(--maya)/0.1)] text-[hsl(var(--maya))]"
+          />
+          <SelectionRow
+            icon={FileText}
+            label="Formato"
+            value={format.label}
+            iconClass="bg-[hsl(var(--rosa)/0.1)] text-[hsl(var(--rosa))]"
           />
         </ul>
 
@@ -237,8 +413,9 @@ function PromptPanel({
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Pedido para tu IA
           </p>
-          <pre className="whitespace-pre-wrap rounded-md border bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground">
-            {prompt || "Elige nivel, práctica, tema y tiempo verbal para armar tu pedido."}
+          <pre className="scroll-fina max-h-56 overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground">
+            {prompt ||
+              "Elige nivel, práctica y enfoque para armar tu pedido."}
           </pre>
         </div>
 
@@ -297,79 +474,83 @@ function PromptPanel({
 export default function HomePage() {
   const [level, setLevel] = React.useState<Level | "">("");
   const [category, setCategory] = React.useState<Category | "">("");
-  const [topic, setTopic] = React.useState("");
-  const [tense, setTense] = React.useState("");
+  const [focus, setFocus] = React.useState("");
+  const [extra, setExtra] = React.useState("");
+  const [length, setLength] = React.useState<LengthId>("medio");
+  const [format, setFormat] = React.useState<FormatId>("historia");
 
-  const topics = React.useMemo(
-    () => (level && category ? getTopics(level, category) : []),
-    [level, category]
-  );
+  const isGrammar = category === "gramatica";
 
-  const tenses = React.useMemo(
-    () => (level && category && topic ? getTenses(level, category, topic) : []),
-    [level, category, topic]
-  );
-
-  /* Qué hay disponible de cada categoría en el nivel elegido. */
-  const offerByCategory = React.useMemo(() => {
-    const map: Record<Category, Reading[]> = {
-      gramatica: [],
-      vocabulario: [],
-    };
-    if (level) {
-      for (const r of readings) {
-        if (r.level === level) map[r.category].push(r);
-      }
+  /* Lectura del catálogo que coincide con la combinación elegida. */
+  const reading = React.useMemo(() => {
+    if (!level || !category || !focus) return undefined;
+    if (category === "gramatica") {
+      // El punto de gramática empata con el tiempo verbal del catálogo y el
+      // paso 4 con el tema.
+      return extra
+        ? readings.find(
+            (r) =>
+              r.level === level &&
+              r.category === "gramatica" &&
+              r.topic === extra &&
+              r.tense === focus
+          )
+        : undefined;
     }
-    return map;
-  }, [level]);
+    return readings.find(
+      (r) => r.level === level && r.category === "vocabulario" && r.topic === focus
+    );
+  }, [level, category, focus, extra]);
 
-  const reading = React.useMemo(
-    () =>
-      level && category && topic && tense
-        ? findReading(level, category, topic, tense)
-        : undefined,
-    [level, category, topic, tense]
-  );
+  const hasSelection = Boolean(level || category || focus || extra);
 
-  // Al cambiar nivel o categoría, el tema se conserva solo si sigue disponible.
-  React.useEffect(() => {
-    setTopic((prev) => {
-      if (!level || !category) return "";
-      return prev && getTopics(level, category).includes(prev) ? prev : "";
-    });
-  }, [level, category]);
-
-  // Al cambiar el tema, el tiempo verbal se conserva solo si sigue disponible.
-  React.useEffect(() => {
-    setTense((prev) => {
-      if (!level || !category || !topic) return "";
-      return prev && getTenses(level, category, topic).includes(prev)
-        ? prev
-        : "";
-    });
-  }, [level, category, topic]);
+  /* Al cambiar de categoría manualmente, el enfoque y el paso 4 se
+   * reinician (las listas son distintas). Los atajos como Sorpréndeme
+   * fijan todos los campos de golpe y no pasan por aquí. */
+  function pickCategory(id: Category) {
+    setCategory(id);
+    setFocus("");
+    setExtra("");
+  }
 
   function clearSelection() {
     setLevel("");
     setCategory("");
-    setTopic("");
-    setTense("");
+    setFocus("");
+    setExtra("");
   }
 
   function surpriseMe() {
     const random = readings[Math.floor(Math.random() * readings.length)];
     setLevel(random.level);
     setCategory(random.category);
-    setTopic(random.topic);
-    setTense(random.tense);
+    if (random.category === "gramatica") {
+      setFocus(random.tense);
+      setExtra(random.topic);
+    } else {
+      setFocus(random.topic);
+      setExtra("Palabras frecuentes del tema");
+    }
   }
 
   function selectReading(r: Reading) {
     setLevel(r.level);
     setCategory(r.category);
-    setTopic(r.topic);
-    setTense(r.tense);
+    if (r.category === "gramatica") {
+      setFocus(r.tense);
+      setExtra(r.topic);
+    } else {
+      setFocus(r.topic);
+      setExtra("Palabras frecuentes del tema");
+    }
+  }
+
+  /* Abre una lectura fácil de ejemplo del catálogo. */
+  function startEasy() {
+    setLevel("A1");
+    setCategory("gramatica");
+    setFocus("Presente simple");
+    setExtra("Vida diaria");
   }
 
   return (
@@ -382,9 +563,10 @@ export default function HomePage() {
         <h1 className="text-3xl font-bold tracking-tight">
           Elige tu lectura en inglés
         </h1>
-        <p className="max-w-2xl text-muted-foreground">
-          Combina nivel, práctica, tema y tiempo verbal. Toca las palabras
-          resaltadas y guárdalas en tu{" "}
+        <p className="max-w-3xl text-muted-foreground">
+          Combina nivel, práctica y enfoque: {GRAMMAR_COUNT} puntos de gramática
+          y {VOCAB_COUNT} temas de vocabulario. Toca las palabras resaltadas y
+          guárdalas en tu{" "}
           <Link
             href="/lista"
             className="font-medium text-primary underline underline-offset-4 transition-opacity hover:opacity-80"
@@ -396,13 +578,13 @@ export default function HomePage() {
         </p>
       </section>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-8">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Card className="animate-fade-in-up">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle>Buscar lectura</CardTitle>
+              <CardTitle>Armar mi lectura</CardTitle>
               <div className="flex gap-2">
-                {(level || category || topic || tense) && (
+                {hasSelection && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -425,22 +607,14 @@ export default function HomePage() {
               </div>
             </div>
             <CardDescription>
-              {readings.length} lecturas del catálogo · también puedes generar
-              la tuya con tu IA
+              Cada elección se refleja al instante en tu combinación, a la
+              derecha.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent className="space-y-7">
             {/* Paso 1: nivel */}
             <div className="space-y-2.5">
-              <span className="inline-flex items-center gap-1.5 text-sm font-medium leading-none">
-                <span
-                  className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground"
-                  aria-hidden
-                >
-                  1
-                </span>
-                Nivel (CEFR)
-              </span>
+              <StepChip n={1}>Nivel (CEFR)</StepChip>
               <div
                 className="flex flex-wrap gap-2"
                 role="group"
@@ -466,27 +640,18 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Paso 2: tipo de práctica, con lo que hay disponible */}
+            {/* Paso 2: tipo de práctica */}
             <div className="space-y-2.5">
-              <span className="inline-flex items-center gap-1.5 text-sm font-medium leading-none">
-                <span
-                  className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground"
-                  aria-hidden
-                >
-                  2
-                </span>
-                Tipo de práctica
-              </span>
+              <StepChip n={2}>Tipo de práctica</StepChip>
               <div className="grid gap-3 sm:grid-cols-2">
                 {CATEGORY_META.map(
-                  ({ id, label, icon: Icon, description }) => {
-                    const offer = offerByCategory[id];
+                  ({ id, label, icon: Icon, description, options }) => {
                     const active = category === id;
                     return (
                       <button
                         key={id}
                         type="button"
-                        onClick={() => setCategory(id)}
+                        onClick={() => pickCategory(id)}
                         aria-pressed={active}
                         disabled={!level}
                         className={cn(
@@ -507,30 +672,18 @@ export default function HomePage() {
                             aria-hidden
                           />
                           <span className="text-sm font-semibold">{label}</span>
+                          <Badge variant="outline" className="ml-auto shrink-0">
+                            {options}
+                          </Badge>
                           {active && (
                             <Check
-                              className="ml-auto h-4 w-4 text-primary"
+                              className="h-4 w-4 shrink-0 text-primary"
                               aria-hidden
                             />
                           )}
                         </span>
                         <span className="text-xs leading-relaxed text-muted-foreground">
                           {description}
-                        </span>
-                        <span
-                          className={cn(
-                            "text-xs leading-snug",
-                            offer.length
-                              ? "text-muted-foreground"
-                              : "italic text-muted-foreground/60"
-                          )}
-                        >
-                          {level &&
-                            (offer.length
-                              ? `En ${level}: ${offer
-                                  .map((r) => `${r.topic} — ${r.tense}`)
-                                  .join(" · ")}`
-                              : `Aún no hay lecturas en ${level}`)}
                         </span>
                       </button>
                     );
@@ -539,125 +692,121 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Pasos 3 y 4: tema y tiempo verbal */}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="tema">
-                  <span
-                    className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground"
-                    aria-hidden
-                  >
-                    3
-                  </span>
-                  Tema
-                </Label>
-                <Select
-                  id="tema"
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  disabled={!category || topics.length === 0}
-                >
-                  <option value="">
-                    {category ? "Elige un tema" : "Elige primero la práctica"}
-                  </option>
-                  {topics.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="tiempo">
-                  <span
-                    className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground"
-                    aria-hidden
-                  >
-                    4
-                  </span>
-                  Tiempo verbal
-                </Label>
-                <Select
-                  id="tiempo"
-                  value={tense}
-                  onChange={(e) => setTense(e.target.value)}
-                  disabled={!topic || tenses.length === 0}
-                >
-                  <option value="">
-                    {topic ? "Elige un tiempo verbal" : "Elige primero el tema"}
-                  </option>
-                  {tenses.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            </div>
-
-            {/* Catálogo completo, para ver exactamente qué hay */}
-            <details className="group rounded-lg border bg-muted/30">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-lg">
-                <span className="inline-flex items-center gap-2">
-                  <BookOpenText
-                    className="h-4 w-4 text-muted-foreground"
-                    aria-hidden
-                  />
-                  Ver el catálogo completo ({readings.length} lecturas)
-                </span>
-                <ChevronDown
-                  className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 group-open:rotate-180"
-                  aria-hidden
+            {/* Paso 3: enfoque (punto de gramática o tema de vocabulario) */}
+            {category && (
+              <div className="animate-fade-in space-y-2.5">
+                <StepChip n={3}>
+                  {isGrammar ? "Punto de gramática" : "Tema de vocabulario"}
+                </StepChip>
+                <TopicPicker
+                  groups={isGrammar ? GRAMMAR_GROUPS : VOCAB_GROUPS}
+                  value={focus}
+                  onChange={setFocus}
+                  ariaLabel={
+                    isGrammar ? "puntos de gramática" : "temas de vocabulario"
+                  }
                 />
-              </summary>
-              <ul className="scroll-fina max-h-72 divide-y overflow-y-auto border-t">
-                {readings.map((r) => {
-                  const current = reading?.id === r.id;
-                  return (
-                    <li key={r.id}>
-                      <button
-                        type="button"
-                        onClick={() => selectReading(r)}
-                        aria-current={current || undefined}
-                        className={cn(
-                          "flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                          current && "bg-primary/5"
-                        )}
-                      >
-                        <Badge
-                          variant={current ? "default" : "secondary"}
-                          className="shrink-0"
+              </div>
+            )}
+
+            {/* Paso 4: tema del texto (gramática) o tipo de vocabulario */}
+            {category && focus && (
+              <div className="animate-fade-in space-y-2.5">
+                <StepChip n={4}>
+                  {isGrammar ? "Tema del texto" : "Tipo de vocabulario"}
+                </StepChip>
+                {isGrammar ? (
+                  <Select
+                    aria-label="Tema del texto"
+                    value={extra}
+                    onChange={(e) => setExtra(e.target.value)}
+                  >
+                    <option value="">Elige un tema</option>
+                    {VOCAB_GROUPS.map((g) => (
+                      <optgroup key={g.id} label={g.label}>
+                        {g.items.map((i) => (
+                          <option key={i.label} value={i.label}>
+                            {i.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </Select>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {VOCAB_KINDS.map((k) => {
+                      const active = extra === k.label;
+                      return (
+                        <button
+                          key={k.id}
+                          type="button"
+                          onClick={() => setExtra(k.label)}
+                          aria-pressed={active}
+                          title={k.hint}
+                          className={cn(
+                            "rounded-full border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                            active
+                              ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                              : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
+                          )}
                         >
-                          {r.level}
-                        </Badge>
-                        <span className="min-w-0 flex-1">
-                          <span
-                            className={cn(
-                              "block truncate text-sm font-medium",
-                              current && "text-primary"
-                            )}
-                          >
-                            {r.title}
-                          </span>
-                          <span className="block truncate text-xs text-muted-foreground">
-                            {CATEGORY_LABELS[r.category]} · {r.topic} ·{" "}
-                            {r.tense}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </details>
+                          {k.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Paso 5: extras que solo afectan al pedido para la IA */}
+            {category && focus && extra && (
+              <div className="animate-fade-in space-y-2.5">
+                <StepChip n={5}>Extras del pedido</StepChip>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="extension">Extensión</Label>
+                    <Select
+                      id="extension"
+                      value={length}
+                      onChange={(e) => setLength(e.target.value as LengthId)}
+                    >
+                      {LENGTHS.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.label} · {l.words}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="formato">Formato</Label>
+                    <Select
+                      id="formato"
+                      value={format}
+                      onChange={(e) => setFormat(e.target.value as FormatId)}
+                    >
+                      {FORMATS.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 
         <PromptPanel
-          level={level}
-          category={category}
-          topic={topic}
-          tense={tense}
+          sel={{
+            level,
+            category,
+            focus,
+            extra,
+            length,
+            format,
+          }}
         />
       </div>
 
@@ -674,26 +823,44 @@ export default function HomePage() {
             reading.tense,
           ]}
         />
+      ) : level && category && focus && extra ? (
+        <Card className="animate-fade-in border-dashed">
+          <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+            <Sparkles className="h-10 w-10 text-muted-foreground" aria-hidden />
+            <p className="font-medium">
+              No hay lectura en el catálogo para esta combinación exacta.
+            </p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              Copia tu pedido del panel y pídele el texto a tu IA: pégalo en{" "}
+              <Link
+                href="/texto-propio"
+                className="font-medium text-primary underline underline-offset-2 hover:opacity-80"
+              >
+                Texto propio
+              </Link>{" "}
+              para leerlo con la misma experiencia.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2 pt-1">
+              <Button variant="outline" onClick={surpriseMe}>
+                <Shuffle aria-hidden />
+                Sorpréndeme con una del catálogo
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       ) : (
         <Card className="animate-fade-in border-dashed">
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
             <BookOpenText className="h-10 w-10 text-muted-foreground" aria-hidden />
             <p className="font-medium">
-              Selecciona nivel, tipo, tema y tiempo verbal.
+              Elige nivel, práctica, enfoque y un paso más.
             </p>
             <p className="max-w-md text-sm text-muted-foreground">
-              Elige una lectura del catálogo, o copia tu combinación y pídele a
-              tu IA un texto nuevo para leer en Texto propio.
+              Arriba tienes {GRAMMAR_COUNT} puntos de gramática y {VOCAB_COUNT}{" "}
+              temas de vocabulario; el catálogo también tiene lecturas listas.
             </p>
             <div className="flex flex-wrap justify-center gap-2 pt-1">
-              <Button
-                onClick={() => {
-                  setLevel("A1");
-                  setCategory("gramatica");
-                  setTopic("Vida diaria");
-                  setTense("Presente simple");
-                }}
-              >
+              <Button onClick={startEasy}>
                 <Sparkles aria-hidden />
                 Empezar con una fácil (A1)
               </Button>
@@ -705,6 +872,61 @@ export default function HomePage() {
           </CardContent>
         </Card>
       )}
+
+      {/* Catálogo completo, para ver exactamente qué hay */}
+      <details className="group rounded-lg border bg-muted/30">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-lg">
+          <span className="inline-flex items-center gap-2">
+            <BookOpenText
+              className="h-4 w-4 text-muted-foreground"
+              aria-hidden
+            />
+            Ver el catálogo completo ({readings.length} lecturas)
+          </span>
+          <ChevronDown
+            className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 group-open:rotate-180"
+            aria-hidden
+          />
+        </summary>
+        <ul className="scroll-fina max-h-72 divide-y overflow-y-auto border-t">
+          {readings.map((r) => {
+            const current = reading?.id === r.id;
+            return (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  onClick={() => selectReading(r)}
+                  aria-current={current || undefined}
+                  className={cn(
+                    "flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    current && "bg-primary/5"
+                  )}
+                >
+                  <Badge
+                    variant={current ? "default" : "secondary"}
+                    className="shrink-0"
+                  >
+                    {r.level}
+                  </Badge>
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={cn(
+                        "block truncate text-sm font-medium",
+                        current && "text-primary"
+                      )}
+                    >
+                      {r.title}
+                    </span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {CATEGORY_LABELS[r.category]} · {r.topic} · {r.tense}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </details>
     </div>
   );
 }
