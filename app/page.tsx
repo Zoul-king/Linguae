@@ -22,19 +22,19 @@ import {
   X,
 } from "lucide-react";
 
-import { ReadingView } from "@/components/reading-view";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { ReadingView } from "components/reading-view";
+import { Badge } from "components/ui/badge";
+import { Button } from "components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
+} from "components/ui/card";
+import { Input } from "components/ui/input";
+import { Label } from "components/ui/label";
+import { Select } from "components/ui/select";
 import {
   CATEGORY_LABELS,
   LEVELS,
@@ -42,7 +42,7 @@ import {
   type Category,
   type Level,
   type Reading,
-} from "@/lib/content";
+} from "lib/content";
 import {
   FORMATS,
   GRAMMAR_GROUPS,
@@ -52,8 +52,8 @@ import {
   type FormatId,
   type LengthId,
   type TopicGroup,
-} from "@/lib/topics";
-import { cn } from "@/lib/utils";
+} from "lib/topics";
+import { cn } from "lib/utils";
 
 /* Descripción corta de cada nivel CEFR, para orientar sin tecnicismos. */
 const LEVEL_LABELS: Record<Level, string> = {
@@ -188,8 +188,11 @@ function StepChip({ n, children }: { n: number; children: React.ReactNode }) {
 }
 
 /**
- * Selector de temas: buscador + grupos de opciones visibles de un vistazo.
- * Muestra el catálogo completo para elegir sin adivinar.
+ * Selector de temas: buscador + catálogo en filas.
+ *
+ * Cada grupo ocupa una fila con su nombre a la izquierda y sus opciones a la
+ * derecha; los grupos que comparten sección (p. ej. «Tiempos verbales»)
+ * se agrupan bajo un mismo título, para ver de un vistazo lo que hay.
  */
 function TopicPicker({
   groups,
@@ -217,6 +220,17 @@ function TopicPicker({
       .filter((g) => g.items.length > 0);
   }, [groups, query]);
 
+  /* Bloques: grupos consecutivos que comparten sección van juntos. */
+  const blocks = React.useMemo(() => {
+    const out: { section: string | undefined; groups: TopicGroup[] }[] = [];
+    for (const g of filtered) {
+      const last = out[out.length - 1];
+      if (g.section && last?.section === g.section) last.groups.push(g);
+      else out.push({ section: g.section, groups: [g] });
+    }
+    return out;
+  }, [filtered]);
+
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="relative border-b">
@@ -236,42 +250,65 @@ function TopicPicker({
           className="h-10 border-0 pl-9 pr-3 focus-visible:ring-0 focus-visible:ring-offset-0"
         />
       </div>
-      <div className="scroll-fina max-h-72 space-y-4 overflow-y-auto p-4 lg:max-h-80">
+      <div className="scroll-fina max-h-[22rem] overflow-y-auto lg:max-h-[26rem]">
         {filtered.length === 0 ? (
-          <p className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+          <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
             <SearchX className="h-4 w-4 shrink-0" aria-hidden />
             Ninguna opción coincide con «{query.trim()}».
           </p>
         ) : (
-          filtered.map((g) => (
-            <div key={g.id} className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {g.label}
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {g.items.map((item) => {
-                  const active = value === item.label;
-                  return (
-                    <button
-                      key={item.label}
-                      type="button"
-                      onClick={() => onChange(item.label)}
-                      aria-pressed={active}
-                      title={item.hint}
-                      className={cn(
-                        "rounded-full border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                        active
-                          ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                          : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
-                      )}
+          <div className="divide-y">
+            {blocks.map((block, bi) => (
+              <div
+                key={block.section ?? `bloque-${bi}`}
+                className="p-4 sm:px-5"
+              >
+                {block.section && (
+                  <p className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-primary/70"
+                      aria-hidden
+                    />
+                    {block.section}
+                  </p>
+                )}
+                <div className={block.section ? "space-y-4" : ""}>
+                  {block.groups.map((g) => (
+                    <div
+                      key={g.id}
+                      className="grid items-start gap-x-4 gap-y-2 sm:grid-cols-[8.5rem_1fr] lg:grid-cols-[11rem_1fr]"
                     >
-                      {item.label}
-                    </button>
-                  );
-                })}
+                      <p className="pt-1 text-sm font-semibold leading-snug text-foreground/90">
+                        {g.label}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {g.items.map((item) => {
+                          const active = value === item.label;
+                          return (
+                            <button
+                              key={item.label}
+                              type="button"
+                              onClick={() => onChange(item.label)}
+                              aria-pressed={active}
+                              title={item.hint}
+                              className={cn(
+                                "rounded-full border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                                active
+                                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                                  : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
+                              )}
+                            >
+                              {item.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
     </div>
