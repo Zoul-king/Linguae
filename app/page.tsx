@@ -28,7 +28,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -595,9 +594,7 @@ function PromptPanel({ sel }: { sel: Omit<Selection, "level" | "category"> & {
     <Card className="animate-fade-in-up min-w-0 lg:sticky lg:top-6">
       <CardHeader className="pb-4">
         <CardTitle className="text-lg">Tu combinación</CardTitle>
-        <CardDescription>
-          Todo lo que elegiste, en vivo, como receta para tu IA.
-        </CardDescription>
+
       </CardHeader>
       <CardContent className="space-y-5">
         <ul className="space-y-3">
@@ -675,27 +672,6 @@ function PromptPanel({ sel }: { sel: Omit<Selection, "level" | "category"> & {
             Ir a Texto propio
           </Link>
         </div>
-
-        <ol className="space-y-1 border-t pt-3 text-xs leading-relaxed text-muted-foreground">
-          <li>
-            <span className="font-semibold text-foreground">1.</span> Copia el
-            pedido y pídeselo a tu IA.
-          </li>
-          <li>
-            <span className="font-semibold text-foreground">2.</span> Ella te
-            devuelve un texto en inglés.
-          </li>
-          <li>
-            <span className="font-semibold text-foreground">3.</span> Pégalo en{" "}
-            <Link
-              href="/texto-propio"
-              className="font-medium text-primary underline underline-offset-2 hover:opacity-80"
-            >
-              Texto propio
-            </Link>{" "}
-            y léelo aquí.
-          </li>
-        </ol>
       </CardContent>
     </Card>
   );
@@ -792,19 +768,10 @@ export default function HomePage() {
         />
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            Elige tu lectura en inglés
+            Elige tu lectura
           </h1>
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            Combina nivel, práctica y enfoque: {GRAMMAR_COUNT} puntos de
-            gramática y {VOCAB_COUNT} temas de vocabulario. Guarda palabras en
-            tu{" "}
-            <Link
-              href="/lista"
-              className="font-medium text-primary underline underline-offset-4 transition-opacity hover:opacity-80"
-            >
-              lista
-            </Link>{" "}
-            o pídele un texto a tu IA si el catálogo se queda corto.
+          <p className="mt-1 text-sm text-muted-foreground">
+            Nivel y práctica. Luego lee y toca las palabras.
           </p>
         </div>
       </section>
@@ -837,10 +804,7 @@ export default function HomePage() {
                 </Button>
               </div>
             </div>
-            <CardDescription>
-              Cada elección se refleja al instante en tu combinación, a la
-              derecha.
-            </CardDescription>
+
           </CardHeader>
           <CardContent>
             {/* Paso 1: nivel */}

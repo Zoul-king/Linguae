@@ -269,7 +269,6 @@ export function ReadingView({
   const [fontPx, setFontPx] = React.useState(18);
   const [lineId, setLineId] = React.useState<LineId>("normal");
   const [measure, setMeasure] = React.useState<MeasureId>("medio");
-  const [chromeVisible, setChromeVisible] = React.useState(true);
   const [libroSettings, setLibroSettings] = React.useState(false);
   /** Enlace a la configuración de voz del sistema (solo Windows, donde el enlace funciona). */
   const [settingsHref, setSettingsHref] = React.useState<string | null>(null);
@@ -367,23 +366,16 @@ export function ReadingView({
     };
   }, [bubble, selBar]);
 
-  // Modo libro: la página entera hace scroll. Calcula el progreso y oculta la barra al bajar.
+  // Modo libro: la página entera hace scroll. Calcula el progreso de lectura.
   React.useEffect(() => {
     if (!isLibro) return;
-    let last = window.scrollY;
     const onScroll = () => {
       const el = textScrollRef.current;
-      if (el) {
-        const rect = el.getBoundingClientRect();
-        const total = rect.height - window.innerHeight;
-        const scrolled = -rect.top;
-        setProgress(total > 0 ? Math.min(1, Math.max(0, scrolled / total)) : 0);
-      }
-      const y = window.scrollY;
-      if (Math.abs(y - last) > 6) {
-        setChromeVisible(y < last || y < 80);
-        last = y;
-      }
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const total = rect.height - window.innerHeight;
+      const scrolled = -rect.top;
+      setProgress(total > 0 ? Math.min(1, Math.max(0, scrolled / total)) : 0);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -773,14 +765,17 @@ export function ReadingView({
     return createPortal(
       <div
         data-word-bubble
-        role="dialog"
-        aria-label={`Significado de ${selected.word}`}
-        className="animate-fade-in-up fixed z-[80] w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border bg-popover p-3.5 text-popover-foreground shadow-xl"
+        className="fixed z-[80]"
         style={{
           left: x,
           top: bubble.y,
           transform: bubble.below ? "translate(-50%, 0)" : "translate(-50%, -100%)",
         }}
+      >
+      <div
+        role="dialog"
+        aria-label={`Significado de ${selected.word}`}
+        className="animate-fade-in-up w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border bg-popover p-3.5 text-popover-foreground shadow-xl"
       >
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="truncate text-sm font-semibold text-primary">{selected.word}</span>
@@ -867,6 +862,7 @@ export function ReadingView({
             </div>
           </div>
         )}
+      </div>
       </div>,
       document.body
     );
@@ -879,9 +875,10 @@ export function ReadingView({
     return createPortal(
       <div
         data-sel-bar
-        className="animate-fade-in-up fixed z-[80] flex -translate-x-1/2 -translate-y-full items-center gap-1 rounded-full border bg-popover p-1 shadow-lg"
+        className="fixed z-[80] -translate-x-1/2 -translate-y-full"
         style={{ left: selBar.x, top: selBar.y }}
       >
+      <div className="animate-fade-in-up flex items-center gap-1 rounded-full border bg-popover p-1 shadow-lg">
         {overlaps ? (
           <button
             type="button"
@@ -899,6 +896,7 @@ export function ReadingView({
             <Highlighter className="h-3.5 w-3.5" aria-hidden /> Subrayar
           </button>
         )}
+      </div>
       </div>,
       document.body
     );
@@ -1336,7 +1334,7 @@ export function ReadingView({
       <div
         role="dialog"
         aria-label="Ajustes de lectura"
-        className="animate-fade-in-up absolute right-3 top-14 z-40 w-72 space-y-4 rounded-2xl border border-black/10 p-4 shadow-xl dark:border-white/10"
+        className="animate-fade-in-up absolute bottom-full left-0 right-0 z-40 mx-auto mb-3 max-h-[70dvh] w-[min(20rem,calc(100vw-1.5rem))] space-y-4 overflow-y-auto rounded-2xl border border-black/10 p-4 shadow-xl dark:border-white/10"
         style={{ backgroundColor: theme.bg, color: theme.fg }}
       >
         <div>
@@ -1431,6 +1429,12 @@ export function ReadingView({
     );
   }
 
+  /** Pantalla completa del navegador (la barra del sistema también se oculta). */
+  function toggleFullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen?.();
+  }
+
   /**
    * Diseño de página para texto propio: barra superior que se oculta al leer,
    * columna de ancho controlado y controles de audio en una sola píldora.
@@ -1445,13 +1449,9 @@ export function ReadingView({
           ? "var(--font-inter), system-ui, sans-serif"
           : "Georgia, 'Times New Roman', serif",
     };
-    const toggleFullscreen = () => {
-      if (document.fullscreenElement) void document.exitFullscreen();
-      else void document.documentElement.requestFullscreen?.();
-    };
     const lh = LINE_HEIGHTS[lineId];
     return (
-      <div className="relative rounded-3xl pb-8" style={surface}>
+      <div className="relative rounded-3xl pb-6" style={surface}>
         <div
           className="absolute inset-x-0 top-0 z-30 h-0.5 overflow-hidden rounded-t-3xl bg-black/5"
           role="progressbar"
@@ -1466,41 +1466,11 @@ export function ReadingView({
           />
         </div>
 
-        <header
-          className={cn(
-            "sticky top-0 z-30 flex items-center justify-between gap-3 rounded-t-3xl px-5 py-3 backdrop-blur transition-transform duration-300",
-            chromeVisible ? "translate-y-0" : "-translate-y-full"
-          )}
-          style={{ backgroundColor: `${theme.bg}ee` }}
-        >
-          <p className="truncate text-sm opacity-70">{title}</p>
-          <div className="relative flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setLibroSettings((v) => !v)}
-              aria-expanded={libroSettings}
-              aria-label="Ajustes de lectura"
-              className="inline-flex h-9 items-center rounded-full px-3 text-sm font-semibold opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              Aa
-            </button>
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              aria-label="Pantalla completa"
-              title="Pantalla completa"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Maximize2 className="h-4 w-4" aria-hidden />
-            </button>
-          </div>
-        </header>
 
-        {libroSettings && renderLibroSettings()}
 
         <article
           ref={textScrollRef}
-          className="mx-auto w-full px-6 pb-44 pt-8 sm:px-10"
+          className="mx-auto w-full px-5 pb-32 pt-6 sm:px-10 sm:pt-10"
           style={{ maxWidth: MEASURES[measure] }}
         >
           <p className="text-xs font-semibold uppercase tracking-[0.18em] opacity-60">
@@ -1529,8 +1499,8 @@ export function ReadingView({
                 <ChevronLeft aria-hidden />
                 <span className="hidden sm:inline">Anterior</span>
               </Button>
-              <span className="text-xs tabular-nums opacity-60">
-                Bloque {safeIndex + 1} de {blocks.length}
+              <span className="whitespace-nowrap text-xs tabular-nums opacity-60">
+                {safeIndex + 1} / {blocks.length}
               </span>
               <Button size="sm" className="rounded-full" onClick={goNext}>
                 {isLastBlock ? <RotateCcw aria-hidden /> : <Check aria-hidden />}
@@ -1547,17 +1517,18 @@ export function ReadingView({
           </div>
         </article>
 
-        <div className="sticky bottom-5 z-30 flex justify-center px-4">
-          <div className="flex items-center gap-1 rounded-full border border-black/10 bg-background/95 p-1 shadow-lg backdrop-blur dark:border-white/10">
+        <div className="sticky bottom-4 z-30 flex justify-center px-3">
+          <div className="relative flex items-center gap-1 rounded-full border border-black/10 bg-background/95 p-1 shadow-lg backdrop-blur dark:border-white/10">
+            {libroSettings && renderLibroSettings()}
             <button
               type="button"
               onClick={handlePlay}
               disabled={!hasSpeech}
               aria-label={playing ? (paused ? "Reanudar" : "Pausar") : "Escuchar"}
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+              title={playing ? (paused ? "Reanudar" : "Pausar") : "Escuchar"}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
             >
               {playing && !paused ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
-              {playing ? (paused ? "Reanudar" : "Pausar") : isBlockMode ? "Escuchar bloque" : "Escuchar"}
             </button>
             {playing && (
               <button
@@ -1577,7 +1548,7 @@ export function ReadingView({
             >
               −
             </button>
-            <span className="w-11 text-center text-xs tabular-nums text-foreground/70">{rate.toFixed(1)}x</span>
+            <span className="w-10 text-center text-xs tabular-nums text-foreground/70">{rate.toFixed(1)}x</span>
             <button
               type="button"
               onClick={() => handleRateChange(Math.min(1.5, Number((rate + 0.1).toFixed(1))))}
@@ -1585,6 +1556,25 @@ export function ReadingView({
               className="h-10 w-9 rounded-full text-base font-semibold text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
             >
               +
+            </button>
+            <span aria-hidden className="mx-0.5 h-5 w-px bg-black/10 dark:bg-white/10" />
+            <button
+              type="button"
+              onClick={() => setLibroSettings((v) => !v)}
+              aria-expanded={libroSettings}
+              aria-label="Ajustes de lectura"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              Aa
+            </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              aria-label="Pantalla completa"
+              title="Pantalla completa"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <Maximize2 className="h-4 w-4" aria-hidden />
             </button>
           </div>
         </div>

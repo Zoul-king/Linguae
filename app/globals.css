@@ -107,6 +107,16 @@
   }
 }
 
+@layer utilities {
+  /* Barra de desplazamiento oculta, para filas deslizables como la del móvil. */
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Respeta la preferencia del sistema de reducir el movimiento. */
 @media (prefers-reduced-motion: reduce) {
   *,

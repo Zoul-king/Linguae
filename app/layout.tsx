@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import Link from "next/link";
 
 import { SiteHeader } from "@/components/site-header";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -52,26 +51,15 @@ export default function RootLayout({
           <SiteHeader />
           <main
             id="contenido"
-            className="mx-auto w-full max-w-6xl flex-1 py-8 pl-[4.5rem] pr-4 sm:pl-[5rem] sm:pr-6 lg:pr-8"
+            className="mx-auto w-full max-w-6xl flex-1 px-4 pb-12 pt-[6.5rem] sm:px-6 sm:pt-20 lg:px-8"
           >
             {children}
           </main>
           <footer className="border-t">
-            <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1 py-4 pl-[4.5rem] pr-4 text-xs text-muted-foreground sm:pl-[5rem] sm:pr-6">
-              <span className="font-semibold tracking-tight text-foreground/70">
-                Linguae
-              </span>
-              <span aria-hidden className="h-1 w-1 rounded-full bg-border" />
-              <span>Tus datos viven en tu navegador</span>
-              <span aria-hidden className="h-1 w-1 rounded-full bg-border" />
-              <Link
-                href="https://creativecommons.org/licenses/by/4.0/deed.es"
-                className="underline underline-offset-2 transition-colors hover:text-foreground"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                CC BY 4.0
-              </Link>
+            <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-5 text-xs text-muted-foreground sm:px-6 lg:px-8">
+              <span>Linguae</span>
+              <span aria-hidden>·</span>
+              <span>Tus datos se quedan en tu navegador</span>
             </div>
           </footer>
         </ThemeProvider>
