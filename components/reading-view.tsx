@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import {
+  ArrowRight,
   BookmarkPlus,
   Check,
+  ChevronLeft,
   Eye,
   EyeOff,
   Hand,
@@ -11,6 +13,7 @@ import {
   Minimize2,
   Pause,
   Play,
+  RotateCcw,
   Square,
   Timer,
   Type,
@@ -31,6 +34,7 @@ import {
   stopSpeech,
 } from "@/lib/speech";
 import { cn } from "@/lib/utils";
+
 /** Información que se muestra al tocar una palabra. */
 interface WordInfo {
   word: string;
@@ -55,6 +59,20 @@ interface Token {
   keyword: boolean;
 }
 
+/**
+ * Bloque de lectura: un trozo de texto (de una a tres oraciones, sin cruzar
+ * párrafos) que se lee y se da por entendido antes de pasar al siguiente.
+ */
+interface Block {
+  start: number;
+  end: number;
+}
+
+type ReadMode = "bloques" | "completo";
+
+const MAX_BLOCK_SENTENCES = 3;
+const MAX_BLOCK_CHARS = 380;
+
 function escapeRegExp(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -76,6 +94,40 @@ function tokenize(text: string, keywords: Set<string> | null): Token[] {
     });
   }
   return tokens;
+}
+
+/** Parte el texto en bloques: por párrafo y, dentro, de tres oraciones como mucho. */
+function buildBlocks(text: string): Block[] {
+  const blocks: Block[] = [];
+  const paraRe = /[^\n]+/g;
+  let p: RegExpExecArray | null;
+  while ((p = paraRe.exec(text))) {
+    const para = p[0];
+    const sentRe = /[^.!?]*[.!?]+["'”’)\]]*|[^.!?]+$/g;
+    let current: Block | null = null;
+    let sentences = 0;
+    let m: RegExpExecArray | null;
+    while ((m = sentRe.exec(para))) {
+      const body = m[0].trim();
+      if (!body) continue;
+      const s = p.index + m.index + (m[0].length - m[0].trimStart().length);
+      const e = p.index + m.index + m[0].trimEnd().length;
+      if (
+        current &&
+        sentences < MAX_BLOCK_SENTENCES &&
+        e - current.start <= MAX_BLOCK_CHARS
+      ) {
+        current.end = e;
+        sentences++;
+      } else {
+        if (current) blocks.push(current);
+        current = { start: s, end: e };
+        sentences = 1;
+      }
+    }
+    if (current) blocks.push(current);
+  }
+  return blocks;
 }
 
 /** Extrae la oración del texto donde aparece la palabra (oración de origen). */
@@ -157,6 +209,10 @@ export function ReadingView({
     [text, useDictionary, keywordMap]
   );
 
+  const blocks = React.useMemo(() => buildBlocks(text), [text]);
+
+  const [mode, setMode] = React.useState<ReadMode>("bloques");
+  const [blockIndex, setBlockIndex] = React.useState(0);
   const [selected, setSelected] = React.useState<WordInfo | null>(null);
   const [showSpanish, setShowSpanish] = React.useState(false);
   const [saved, setSaved] = React.useState<string | null>(null);
@@ -169,17 +225,27 @@ export function ReadingView({
   const [boundary, setBoundary] = React.useState<number | null>(null);
   /** Modo pantalla completa: la lectura ocupa todo el dispositivo. */
   const [immersive, setImmersive] = React.useState(false);
-  /** Progreso (0–1) del scroll del panel de texto. */
+  /** Progreso (0–1) del scroll en modo completo. */
   const [progress, setProgress] = React.useState(0);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const textScrollRef = React.useRef<HTMLDivElement>(null);
+
+  const safeIndex = Math.min(blockIndex, Math.max(0, blocks.length - 1));
+  const currentBlock: Block = blocks[safeIndex] ?? { start: 0, end: text.length };
+  const isBlockMode = mode === "bloques" && blocks.length > 0;
+  const rangeStart = isBlockMode ? currentBlock.start : 0;
+  const rangeEnd = isBlockMode ? currentBlock.end : undefined;
+  const isLastBlock = safeIndex >= blocks.length - 1;
+  const displayProgress = isBlockMode
+    ? (safeIndex + 1) / blocks.length
+    : progress;
 
   React.useEffect(() => {
     setHasSpeech(speechSupported());
     return () => stopSpeech();
   }, []);
 
-  // Al cambiar de texto se reinicia la selección, la voz y el modo pantalla completa.
+  // Al cambiar de texto se reinicia todo: selección, voz, bloque y pantalla completa.
   React.useEffect(() => {
     setSelected(null);
     setShowSpanish(false);
@@ -189,8 +255,21 @@ export function ReadingView({
     setBoundary(null);
     setImmersive(false);
     setProgress(0);
+    setBlockIndex(0);
     stopSpeech();
   }, [text]);
+
+  // Al cambiar de bloque o de modo se detiene la voz y se sube al inicio del texto.
+  React.useEffect(() => {
+    stopSpeech();
+    setPlaying(false);
+    setPaused(false);
+    setBoundary(null);
+    setSelected(null);
+    setShowSpanish(false);
+    setSaved(null);
+    textScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [safeIndex, mode]);
 
   // Al seleccionar una palabra, el panel se trae a la vista (útil en pantallas pequeñas).
   React.useEffect(() => {
@@ -231,11 +310,13 @@ export function ReadingView({
     speak({ text: selected.word, rate });
   }
 
+  /** Lee desde un carácter hasta el final del bloque (o del texto en modo completo). */
   function speakFrom(from: number) {
     speak({
       text,
       rate,
       fromIndex: from,
+      toIndex: rangeEnd,
       onBoundary: setBoundary,
       onEnd: () => {
         setPlaying(false);
@@ -250,7 +331,7 @@ export function ReadingView({
 
   function handlePlay() {
     if (!playing) {
-      speakFrom(0);
+      speakFrom(rangeStart);
       return;
     }
     if (paused) {
@@ -269,8 +350,20 @@ export function ReadingView({
     if (playing) {
       if (restartTimer.current) clearTimeout(restartTimer.current);
       restartTimer.current = setTimeout(() => {
-        speakFrom(boundary ?? 0);
+        speakFrom(boundary ?? rangeStart);
       }, 250);
+    }
+  }
+
+  function goPrev() {
+    setBlockIndex(Math.max(0, safeIndex - 1));
+  }
+
+  function goNext() {
+    if (isLastBlock) {
+      setBlockIndex(0);
+    } else {
+      setBlockIndex(safeIndex + 1);
     }
   }
 
@@ -337,10 +430,12 @@ export function ReadingView({
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [activeIndex, paused]);
 
-  const renderedText = React.useMemo(() => {
+  /** Dibuja el texto entre dos caracteres, con las palabras clave tocables. */
+  function renderRange(from: number, to: number) {
     const parts: React.ReactNode[] = [];
-    let cursor = 0;
+    let cursor = from;
     tokens.forEach((t, i) => {
+      if (t.end <= from || t.start >= to) return;
       if (t.start > cursor) {
         parts.push(
           <React.Fragment key={`g${i}`}>{text.slice(cursor, t.start)}</React.Fragment>
@@ -378,10 +473,11 @@ export function ReadingView({
       }
       cursor = t.end;
     });
-    parts.push(<React.Fragment key="end">{text.slice(cursor)}</React.Fragment>);
+    if (cursor < to) {
+      parts.push(<React.Fragment key="end">{text.slice(cursor, to)}</React.Fragment>);
+    }
     return parts;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tokens, activeIndex]);
+  }
 
   function handleTextScroll() {
     const el = textScrollRef.current;
@@ -402,7 +498,7 @@ export function ReadingView({
         aria-live="polite"
         className={cn(
           side
-            ? "scroll-fina border-t px-5 pb-24 pt-4 sm:px-6 xl:min-h-0 xl:w-80 xl:shrink-0 xl:overflow-y-auto xl:border-l xl:border-t-0 xl:px-6 xl:pb-6"
+            ? "scroll-fina border-t px-5 pb-6 pt-4 sm:px-6 xl:min-h-0 xl:w-80 xl:shrink-0 xl:overflow-y-auto xl:border-l xl:border-t-0 xl:px-6 xl:pb-6"
             : "border-t px-5 pb-5 pt-4 sm:px-6"
         )}
       >
@@ -519,6 +615,38 @@ export function ReadingView({
     );
   }
 
+  /** Selector «Por bloques | Completo». */
+  function renderModeToggle() {
+    const options: { id: ReadMode; label: string }[] = [
+      { id: "bloques", label: "Por bloques" },
+      { id: "completo", label: "Completo" },
+    ];
+    return (
+      <div
+        role="group"
+        aria-label="Forma de leer"
+        className="inline-flex items-center rounded-full border bg-background p-0.5 text-xs font-medium"
+      >
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            onClick={() => setMode(o.id)}
+            aria-pressed={mode === o.id}
+            className={cn(
+              "rounded-full px-3 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              mode === o.id
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
   function renderCard(heightClass: string, wide: boolean) {
     return (
       <Card
@@ -529,20 +657,20 @@ export function ReadingView({
       >
         {/* Barra de progreso de lectura */}
         <div
-          className="h-0.5 w-full shrink-0 bg-muted"
+          className="h-1 w-full shrink-0 bg-muted"
           role="progressbar"
           aria-label="Progreso de lectura"
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={Math.round(progress * 100)}
+          aria-valuenow={Math.round(displayProgress * 100)}
         >
           <div
-            className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--oro))] transition-[width] duration-150"
-            style={{ width: `${Math.round(progress * 100)}%` }}
+            className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--oro))] transition-[width] duration-300"
+            style={{ width: `${Math.round(displayProgress * 100)}%` }}
           />
         </div>
 
-        <div className="space-y-2.5 border-b px-5 py-4 sm:px-6">
+        <div className="space-y-2 border-b px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             {badges.map((b, i) => (
               <Badge
@@ -559,19 +687,22 @@ export function ReadingView({
           {description ? (
             <p className="text-sm text-muted-foreground">{description}</p>
           ) : null}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <Type className="h-3.5 w-3.5" aria-hidden />
-              {wordCount} palabras
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Timer className="h-3.5 w-3.5" aria-hidden />~
-              {readingMinutes} min de lectura
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-1 text-sm text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="inline-flex items-center gap-1.5">
+                <Type className="h-3.5 w-3.5" aria-hidden />
+                {wordCount} palabras
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Timer className="h-3.5 w-3.5" aria-hidden />~
+                {readingMinutes} min de lectura
+              </span>
+            </div>
+            {renderModeToggle()}
           </div>
         </div>
 
-        {/* Barra de audio: siempre visible mientras se lee */}
+        {/* Barra de audio y ajustes */}
         <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5 sm:px-5">
           <Button
             onClick={handlePlay}
@@ -587,7 +718,7 @@ export function ReadingView({
             ) : (
               <Volume2 aria-hidden />
             )}
-            {playing ? (paused ? "Reanudar" : "Pausar") : "Escuchar"}
+            {playing ? (paused ? "Reanudar" : "Pausar") : isBlockMode ? "Escuchar bloque" : "Escuchar"}
           </Button>
           {playing && (
             <Button
@@ -640,6 +771,21 @@ export function ReadingView({
               A+
             </button>
           </div>
+          {/* Pantalla completa: solo icono y la etiqueta que hace falta */}
+          <button
+            type="button"
+            onClick={() => setImmersive((v) => !v)}
+            aria-pressed={immersive}
+            title={immersive ? "Salir de pantalla completa (Esc)" : "Pantalla completa"}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {immersive ? (
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+            )}
+            {immersive ? "Salir" : "Pantalla completa"}
+          </button>
         </div>
         {!hasSpeech && (
           <p className="border-b bg-muted/20 px-5 py-2 text-sm text-destructive">
@@ -647,7 +793,7 @@ export function ReadingView({
           </p>
         )}
 
-        {/* Panel de texto (y columna lateral en pantallas anchas) */}
+        {/* Texto (y columna lateral en pantallas anchas) */}
         <CardContent className="flex min-h-0 flex-1 flex-col px-0 py-0">
           <div
             className={cn(
@@ -655,21 +801,56 @@ export function ReadingView({
               wide && "xl:flex-row"
             )}
           >
-            <div
-              ref={textScrollRef}
-              onScroll={handleTextScroll}
-              className="scroll-fina min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-6 xl:px-8"
-            >
-              <p
-                className={cn(
-                  "mx-auto max-w-[62ch] font-serif leading-loose text-pretty transition-[font-size] duration-200",
-                  fontScale === 0 && "text-[1.05rem]",
-                  fontScale === 1 && "text-lg sm:text-xl",
-                  fontScale === 2 && "text-xl sm:text-2xl"
-                )}
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <div
+                ref={textScrollRef}
+                onScroll={handleTextScroll}
+                className="scroll-fina min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8 xl:px-10"
               >
-                {renderedText}
-              </p>
+                <p
+                  className={cn(
+                    "mx-auto max-w-[62ch] font-sans leading-[1.75] text-pretty whitespace-pre-line transition-[font-size] duration-200",
+                    fontScale === 0 && "text-[1.02rem]",
+                    fontScale === 1 && "text-[1.125rem] sm:text-xl",
+                    fontScale === 2 && "text-xl sm:text-[1.6rem] sm:leading-[1.7]"
+                  )}
+                >
+                  {isBlockMode
+                    ? renderRange(currentBlock.start, currentBlock.end)
+                    : renderRange(0, text.length)}
+                </p>
+              </div>
+
+              {/* Navegación por bloques: entiendes el bloque, pasas al siguiente */}
+              {isBlockMode && (
+                <div className="flex items-center justify-between gap-3 border-t bg-background/90 px-4 py-3 backdrop-blur sm:px-6">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={goPrev}
+                    disabled={safeIndex === 0}
+                    aria-label="Bloque anterior"
+                  >
+                    <ChevronLeft aria-hidden />
+                    <span className="hidden sm:inline">Anterior</span>
+                  </Button>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    Bloque {safeIndex + 1} de {blocks.length}
+                  </span>
+                  {isLastBlock ? (
+                    <Button size="sm" className="rounded-full" onClick={goNext}>
+                      <RotateCcw aria-hidden />
+                      Volver al inicio
+                    </Button>
+                  ) : (
+                    <Button size="sm" className="rounded-full" onClick={goNext}>
+                      <Check aria-hidden />
+                      Entendido, siguiente
+                      <ArrowRight aria-hidden />
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
             {wide
               ? renderWordPanel({ side: true })
@@ -682,7 +863,7 @@ export function ReadingView({
 
   /*
    * Envoltorio propio: evita que utilidades de espaciado de la página
-   * (space-y-*) inyecten márgenes en el overlay fijo y en la píldora.
+   * (space-y-*) inyecten márgenes en el overlay fijo.
    */
   return (
     <div className="w-full">
@@ -693,40 +874,16 @@ export function ReadingView({
           aria-modal="true"
           aria-label="Lectura en pantalla completa"
         >
-          <div className="mx-auto flex h-dvh w-full max-w-3xl flex-col px-3 pb-24 pt-4 sm:px-6 sm:pt-8">
+          <div className="mx-auto flex h-dvh w-full max-w-3xl flex-col px-3 pb-3 pt-3 sm:px-6 sm:pt-8">
             {renderCard("min-h-0 flex-1", false)}
           </div>
         </div>
       ) : (
-        renderCard("min-h-[calc(100dvh-16rem)] sm:min-h-[calc(100dvh-15rem)]", true)
+        renderCard(
+          "min-h-[calc(100dvh-13rem)] sm:min-h-[calc(100dvh-14rem)]",
+          true
+        )
       )}
-
-      {/* Píldora flotante de pantalla completa */}
-      <button
-        type="button"
-        onClick={() => setImmersive((v) => !v)}
-        aria-pressed={immersive}
-        title={
-          immersive
-            ? "Salir de pantalla completa (Esc)"
-            : "Leer en pantalla completa"
-        }
-        className="fixed bottom-5 right-4 z-[60] inline-flex h-11 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all duration-300 hover:scale-[1.03] hover:bg-primary/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:right-6"
-      >
-        {immersive ? (
-          <Minimize2 className="h-4 w-4" aria-hidden />
-        ) : (
-          <Maximize2 className="h-4 w-4" aria-hidden />
-        )}
-        {immersive ? (
-          <>
-            <span className="sm:hidden">Salir</span>
-            <span className="hidden sm:inline">Salir de pantalla completa</span>
-          </>
-        ) : (
-          "Pantalla completa"
-        )}
-      </button>
     </div>
   );
 }

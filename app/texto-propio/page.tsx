@@ -551,7 +551,7 @@ export default function TextoPropioPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="scroll-fina max-h-[45dvh] overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-4 font-serif text-sm leading-relaxed sm:text-base">
+              <div className="scroll-fina max-h-[45dvh] overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-4 text-sm leading-relaxed sm:text-base">
                 {text}
               </div>
               <div className="flex flex-wrap gap-3">

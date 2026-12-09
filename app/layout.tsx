@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Literata } from "next/font/google";
+import { Inter } from "next/font/google";
 import Link from "next/link";
 
 import { SiteHeader } from "@/components/site-header";
@@ -7,13 +7,13 @@ import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
 /*
- * Literata: tipografía serif de uso libre (OFL) diseñada para lectura
- * prolongada en pantalla. Solo se usa en los textos de las lecturas.
+ * Inter: tipografía sans de uso libre (OFL), pensada para leer en pantalla.
+ * Es la fuente de toda la interfaz, incluidos los textos de las lecturas.
  */
-const literata = Literata({
+const inter = Inter({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-literata",
+  variable: "--font-inter",
 });
 
 export const metadata: Metadata = {
@@ -35,7 +35,7 @@ export default function RootLayout({
   return (
     <html
       lang="es-MX"
-      className={`${literata.variable} scroll-smooth`}
+      className={`${inter.variable} scroll-smooth`}
       suppressHydrationWarning
     >
       <head>

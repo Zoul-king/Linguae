@@ -216,6 +216,38 @@ function sentenceChunks(text: string, fromIndex: number): Chunk[] {
   return out;
 }
 
+/**
+ * Une oraciones consecutivas en trozos más largos (hasta MAX_UTTERANCE
+ * caracteres) para que el motor hable frases y párrafos enteros con su
+ * entonación, en vez de una oración suelta con pausa tras cada punto.
+ * Los trozos son contiguos en el texto, así que el índice de cada
+ * resaltado sigue siendo válido. Nunca cruza un salto de línea.
+ */
+const MAX_UTTERANCE = 300;
+
+function groupChunks(chunks: Chunk[], text: string): Chunk[] {
+  const out: Chunk[] = [];
+  let current: Chunk | null = null;
+  for (const c of chunks) {
+    const end = c.start + c.text.length;
+    if (
+      current &&
+      !current.text.includes("\n") &&
+      end - current.start <= MAX_UTTERANCE
+    ) {
+      current = {
+        start: current.start,
+        text: text.slice(current.start, end),
+      };
+    } else {
+      if (current) out.push(current);
+      current = { start: c.start, text: c.text };
+    }
+  }
+  if (current) out.push(current);
+  return out;
+}
+
 /*
  * Sesión actual de lectura: aumenta cada vez que se empieza a hablar.
  * Las callbacks de utterances canceladas (interrumpidas por un nuevo
@@ -228,6 +260,8 @@ export interface SpeakOptions {
   rate?: number;
   /** Índice del carácter desde el que leer (para reanudar con otra velocidad). */
   fromIndex?: number;
+  /** Índice donde termina la lectura (para leer solo un bloque). */
+  toIndex?: number;
   /** Se dispara con el índice absoluto del carácter donde va la voz. */
   onBoundary?: (absoluteIndex: number) => void;
   onEnd?: () => void;
@@ -237,6 +271,7 @@ export async function speak({
   text,
   rate = 1,
   fromIndex = 0,
+  toIndex,
   onBoundary,
   onEnd,
 }: SpeakOptions): Promise<void> {
@@ -260,7 +295,11 @@ export async function speak({
     }
   }
 
-  const chunks = sentenceChunks(text, fromIndex);
+  const limit = toIndex != null ? Math.min(toIndex, text.length) : text.length;
+  const chunks = groupChunks(
+    sentenceChunks(text.slice(0, limit), fromIndex),
+    text
+  );
   if (chunks.length === 0) {
     onEnd?.();
     return;

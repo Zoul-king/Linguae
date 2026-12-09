@@ -49,6 +49,7 @@ const config: Config = {
       },
       fontFamily: {
         sans: [
+          "var(--font-inter)",
           "system-ui",
           "-apple-system",
           "Segoe UI",
@@ -56,13 +57,6 @@ const config: Config = {
           "Helvetica Neue",
           "Arial",
           "sans-serif",
-        ],
-        serif: [
-          "var(--font-literata)",
-          "Georgia",
-          "Cambria",
-          "Times New Roman",
-          "serif",
         ],
       },
       borderRadius: {
