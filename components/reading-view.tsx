@@ -32,7 +32,6 @@ import {
   stopSpeech,
 } from "@/lib/speech";
 import { cn } from "@/lib/utils";
-
 /** Información que se muestra al tocar una palabra. */
 interface WordInfo {
   word: string;
@@ -143,6 +142,7 @@ export function ReadingView({
   const [paused, setPaused] = React.useState(false);
   const [rate, setRate] = React.useState(1);
   const [boundary, setBoundary] = React.useState<number | null>(null);
+  const panelRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     setHasSpeech(speechSupported());
@@ -159,6 +159,16 @@ export function ReadingView({
     setBoundary(null);
     stopSpeech();
   }, [text]);
+
+  // Al seleccionar una palabra, el panel se trae a la vista (útil en pantallas pequeñas).
+  React.useEffect(() => {
+    if (selected) {
+      panelRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }
+  }, [selected]);
 
   function handleStop() {
     stopSpeech();
@@ -301,11 +311,14 @@ export function ReadingView({
   })();
 
   return (
-    <Card>
+    <Card className="overflow-hidden">
       <CardHeader className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          {badges.map((b) => (
-            <Badge key={b} variant="secondary">
+          {badges.map((b, i) => (
+            <Badge
+              key={b}
+              variant={i === 0 ? "default" : i === 1 ? "secondary" : "outline"}
+            >
               {b}
             </Badge>
           ))}
@@ -314,7 +327,7 @@ export function ReadingView({
         {description ? <CardDescription>{description}</CardDescription> : null}
       </CardHeader>
       <CardContent className="space-y-6">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-2.5">
           <Button onClick={handlePlay} disabled={!hasSpeech}>
             {playing ? (
               paused ? (
@@ -333,7 +346,7 @@ export function ReadingView({
               Detener
             </Button>
           )}
-          <div className="flex min-w-56 flex-1 items-center gap-2">
+          <div className="flex min-w-56 flex-1 items-center gap-2 px-1">
             <span className="whitespace-nowrap text-sm text-muted-foreground">
               Velocidad
             </span>
@@ -356,11 +369,14 @@ export function ReadingView({
           </p>
         )}
 
-        <p className="text-lg leading-relaxed">{renderedText}</p>
+        <p className="font-serif text-[1.1rem] leading-loose sm:text-lg">
+          {renderedText}
+        </p>
 
         {selected && (
-          <Card className="border-primary/30 bg-muted/40">
-            <CardContent className="space-y-3 pt-6">
+          <div ref={panelRef} role="region" aria-live="polite">
+            <Card className="border-l-4 border-l-primary bg-muted/40">
+              <CardContent className="space-y-3 pt-6">
               {selected.missing ? (
                 <>
                   <p className="font-semibold">
@@ -446,6 +462,7 @@ export function ReadingView({
               )}
             </CardContent>
           </Card>
+          </div>
         )}
       </CardContent>
     </Card>
