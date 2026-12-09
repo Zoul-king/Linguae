@@ -20,11 +20,12 @@ Supabase no hace falta en esta versión: el contenido es fijo y la lista persona
 
 La interfaz usa una **paleta de colores mexicana**, definida como variables CSS en `app/globals.css` y expuesta en `tailwind.config.ts`:
 
-- **Negro obsidiana** — texto en modo claro y fondo en modo oscuro.
-- **Rojo mexicano** (grana cochinilla) — color principal: botones, enlaces y estados activos.
-- **Cempasúchil** — resaltado de la palabra que se lee en voz alta.
-- **Azul maya, rosa mexicano y dorado de maíz** — acentos decorativos (franja del encabezado, avisos).
-- **Papel crema** — fondo del modo claro.
+- **Negro obsidiana**: texto en modo claro y fondo en modo oscuro.
+- **Azul talavera**: color principal (botones, enlaces, estados activos).
+- **Verde nopal**: color secundario para superficies y estados suaves.
+- **Cempasúchil**: resaltado de la palabra que se lee en voz alta y acentos cálidos.
+- **Rosa mexicano, azul maya y dorado de maíz**: acentos decorativos.
+- **Papel amate**: fondo del modo claro.
 
 El modo claro y el oscuro comparten la misma paleta; el cambio vive en `components/theme-provider.tsx` y se guarda en `localStorage`.
 
@@ -34,7 +35,7 @@ Los componentes base (`button`, `card`, `input`, `select`, etc.) siguen el estil
 
 - [x] Menú con niveles CEFR (A1 a C2), gramática/vocabulario, tema de lectura y tiempo verbal. Las opciones disponibles se derivan del contenido real: solo se ofrecen combinaciones que existen.
 - [x] Lecturas precargadas para cada combinación disponible.
-- [x] Palabras clave resaltadas en la lectura.
+- [x] Palabras clave resaltadas en la lectura, con una lista por bloque: sinónimo visible y significado en español oculto hasta tocarlo.
 - [x] Al tocar una palabra: sinónimo, definición, oración traducida con la palabra en inglés y opción para ver la palabra en español.
 - [x] Guardar palabras en una lista personal, con su oración de origen y la fecha.
 - [x] Página aparte (`/lista`) para revisar la lista personal, con aviso de que vive solo en este navegador.

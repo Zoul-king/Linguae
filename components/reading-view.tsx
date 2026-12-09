@@ -227,6 +227,8 @@ export function ReadingView({
   const [immersive, setImmersive] = React.useState(false);
   /** Progreso (0–1) del scroll en modo completo. */
   const [progress, setProgress] = React.useState(0);
+  /** Palabras cuyo significado en español ya se mostró (clave: la palabra en minúsculas). */
+  const [revealed, setRevealed] = React.useState<Set<string>>(() => new Set());
   const panelRef = React.useRef<HTMLDivElement>(null);
   const textScrollRef = React.useRef<HTMLDivElement>(null);
 
@@ -256,6 +258,7 @@ export function ReadingView({
     setImmersive(false);
     setProgress(0);
     setBlockIndex(0);
+    setRevealed(new Set());
     stopSpeech();
   }, [text]);
 
@@ -477,6 +480,86 @@ export function ReadingView({
       parts.push(<React.Fragment key="end">{text.slice(cursor, to)}</React.Fragment>);
     }
     return parts;
+  }
+
+  function toggleReveal(word: string) {
+    setRevealed((prev) => {
+      const next = new Set(prev);
+      if (next.has(word)) next.delete(word);
+      else next.add(word);
+      return next;
+    });
+  }
+
+  /** Sinónimo y significado en español de una palabra, si existen en el catálogo. */
+  function vocabInfo(word: string): { synonym?: string; spanish?: string } | null {
+    if (useDictionary) {
+      const e = dictionary[word];
+      return e ? { synonym: e.synonym, spanish: e.spanish } : null;
+    }
+    const k = keywordMap.get(word);
+    return k ? { synonym: k.synonym, spanish: k.spanish } : null;
+  }
+
+  /**
+   * Lista de palabras del rango: cada una con su sinónimo a la vista y el
+   * significado en español censurado hasta que el usuario lo descubre.
+   */
+  function renderVocabStrip(from: number, to: number, heading: string) {
+    const items = new Map<string, { token: Token; synonym?: string; spanish?: string }>();
+    for (const t of tokens) {
+      if (!t.keyword || t.start < from || t.end > to || items.has(t.word)) continue;
+      const info = vocabInfo(t.word);
+      if (!info) continue;
+      items.set(t.word, { token: t, ...info });
+    }
+    if (items.size === 0) return null;
+    return (
+      <div className="border-t px-5 py-4 sm:px-8">
+        <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {heading} · {items.size}
+        </p>
+        <ul className="scroll-fina grid max-h-56 gap-2 overflow-y-auto sm:grid-cols-2">
+          {[...items.entries()].map(([word, item]) => {
+            const shown = revealed.has(word);
+            return (
+              <li
+                key={word}
+                className="flex items-start justify-between gap-3 rounded-lg border bg-background px-3 py-2.5"
+              >
+                <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => handleWord(item.token)}
+                    className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                  >
+                    {item.token.raw}
+                  </button>
+                  {item.synonym && (
+                    <p className="text-sm text-muted-foreground">≈ {item.synonym}</p>
+                  )}
+                </div>
+                {item.spanish && (
+                  <button
+                    type="button"
+                    onClick={() => toggleReveal(word)}
+                    aria-pressed={shown}
+                    className="shrink-0 rounded-md px-2 py-0.5 text-right text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span className={cn("block", !shown && "select-none blur-[3px]")}>
+                      {item.spanish}
+                    </span>
+                    <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+                      {shown ? "ocultar" : "toca para ver"}
+                    </span>
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
   }
 
   function handleTextScroll() {
@@ -820,6 +903,10 @@ export function ReadingView({
                     : renderRange(0, text.length)}
                 </p>
               </div>
+
+              {isBlockMode
+                ? renderVocabStrip(currentBlock.start, currentBlock.end, "En este bloque")
+                : renderVocabStrip(0, text.length, "Palabras de la lectura")}
 
               {/* Navegación por bloques: entiendes el bloque, pasas al siguiente */}
               {isBlockMode && (

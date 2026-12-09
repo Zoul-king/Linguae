@@ -223,7 +223,7 @@ function sentenceChunks(text: string, fromIndex: number): Chunk[] {
  * Los trozos son contiguos en el texto, así que el índice de cada
  * resaltado sigue siendo válido. Nunca cruza un salto de línea.
  */
-const MAX_UTTERANCE = 300;
+const MAX_UTTERANCE = 200;
 
 function groupChunks(chunks: Chunk[], text: string): Chunk[] {
   const out: Chunk[] = [];

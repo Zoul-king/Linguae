@@ -6,32 +6,33 @@
  * Paleta mexicana de Linguae.
  *
  * - Obsidiana: negro cálido de vidrio volcánico (texto en modo claro, fondo en modo oscuro).
- * - Rojo mexicano (grana cochinilla): color principal de acciones y enlaces.
+ * - Azul talavera: color principal de acciones y enlaces.
+ * - Verde nopal: color secundario, para superficies y estados suaves.
  * - Cempasúchil: resaltado de la palabra que se lee en voz alta.
  * - Azul maya, rosa mexicano y dorado de maíz: acentos decorativos.
- * - Papel crema: fondo del modo claro, como papel amate.
+ * - Papel amate: fondo del modo claro.
  */
 @layer base {
   :root {
-    --background: 40 44% 96%; /* papel crema */
+    --background: 40 40% 96%; /* papel amate */
     --foreground: 26 14% 10%; /* negro obsidiana */
     --card: 45 57% 99%;
     --card-foreground: 26 14% 10%;
     --popover: 45 57% 99%;
     --popover-foreground: 26 14% 10%;
-    --primary: 355 71% 42%; /* rojo mexicano */
+    --primary: 214 62% 36%; /* azul talavera */
     --primary-foreground: 40 60% 98%;
-    --secondary: 38 34% 90%; /* arena */
-    --secondary-foreground: 26 14% 14%;
+    --secondary: 95 24% 89%; /* verde nopal suave */
+    --secondary-foreground: 95 35% 20%;
     --muted: 40 30% 92%;
     --muted-foreground: 28 9% 40%;
-    --accent: 38 92% 87%; /* cempasúchil suave */
+    --accent: 38 90% 89%; /* cempasúchil suave */
     --accent-foreground: 26 14% 12%;
     --destructive: 0 65% 40%;
     --destructive-foreground: 0 0% 98%;
     --border: 37 25% 85%;
     --input: 37 25% 82%;
-    --ring: 355 71% 42%;
+    --ring: 214 62% 36%;
     --radius: 0.625rem;
     --highlight: 38 96% 58%; /* cempasúchil */
     --oro: 40 90% 50%; /* dorado de maíz */
@@ -46,10 +47,10 @@
     --card-foreground: 42 35% 92%;
     --popover: 30 11% 11%;
     --popover-foreground: 42 35% 92%;
-    --primary: 355 74% 56%; /* rojo mexicano, más luminoso */
+    --primary: 210 70% 64%; /* azul talavera, más luminoso */
     --primary-foreground: 40 60% 98%;
-    --secondary: 30 9% 17%;
-    --secondary-foreground: 42 30% 90%;
+    --secondary: 95 16% 16%; /* nopal nocturno */
+    --secondary-foreground: 95 30% 84%;
     --muted: 30 9% 16%;
     --muted-foreground: 38 12% 66%;
     --accent: 30 9% 18%;
@@ -58,7 +59,7 @@
     --destructive-foreground: 0 0% 98%;
     --border: 30 9% 18%;
     --input: 30 9% 20%;
-    --ring: 355 74% 56%;
+    --ring: 210 70% 64%;
     --highlight: 38 92% 45%; /* cempasúchil oscuro */
     --oro: 40 85% 58%;
     --maya: 203 60% 55%;
