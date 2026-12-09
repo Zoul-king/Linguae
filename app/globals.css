@@ -72,11 +72,48 @@
   }
   html {
     scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
   }
   body {
     @apply bg-background text-foreground;
   }
   ::selection {
     background-color: hsl(var(--primary) / 0.25);
+  }
+}
+
+@layer utilities {
+  /*
+   * Scrollbar fina y discreta para los paneles de lectura,
+   * en sintonía con el tema claro/oscuro.
+   */
+  .scroll-fina {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  .scroll-fina::-webkit-scrollbar {
+    width: 6px;
+  }
+  .scroll-fina::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scroll-fina::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: hsl(var(--border));
+  }
+  .scroll-fina::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.4);
+  }
+}
+
+/* Respeta la preferencia del sistema de reducir el movimiento. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
