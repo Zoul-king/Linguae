@@ -72,7 +72,7 @@ export function SiteHeader() {
         scrolled ? "border-border shadow-[0_1px_12px_-6px_hsl(var(--foreground)/0.25)]" : "border-transparent"
       )}
     >
-      <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-2 px-4 py-2.5">
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:px-8">
         <Link
           href="/"
           className="group flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"

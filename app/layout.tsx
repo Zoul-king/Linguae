@@ -1,9 +1,20 @@
 import type { Metadata } from "next";
+import { Literata } from "next/font/google";
 import Link from "next/link";
 
 import { SiteHeader } from "@/components/site-header";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
+
+/*
+ * Literata: tipografía serif de uso libre (OFL) diseñada para lectura
+ * prolongada en pantalla. Solo se usa en los textos de las lecturas.
+ */
+const literata = Literata({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-literata",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -22,7 +33,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es-MX" className="scroll-smooth" suppressHydrationWarning>
+    <html
+      lang="es-MX"
+      className={`${literata.variable} scroll-smooth`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
@@ -37,12 +52,12 @@ export default function RootLayout({
           <SiteHeader />
           <main
             id="contenido"
-            className="mx-auto w-full max-w-4xl flex-1 px-4 py-8"
+            className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 lg:px-8"
           >
             {children}
           </main>
           <footer className="border-t">
-            <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-4 py-4 text-xs text-muted-foreground">
+            <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-4 py-4 text-xs text-muted-foreground sm:px-6 lg:px-8">
               <span className="font-semibold tracking-tight text-foreground/70">
                 Linguae
               </span>

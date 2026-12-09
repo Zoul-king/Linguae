@@ -58,6 +58,7 @@ const config: Config = {
           "sans-serif",
         ],
         serif: [
+          "var(--font-literata)",
           "Georgia",
           "Cambria",
           "Times New Roman",
