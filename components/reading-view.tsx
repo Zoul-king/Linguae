@@ -29,7 +29,7 @@ import { dictionary, type Keyword } from "@/lib/content";
 import { lookupWord } from "@/lib/define";
 import { db } from "@/lib/db";
 import {
-  detectEnglishVoice,
+  detectVoices,
   pauseSpeech,
   resumeSpeech,
   speak,
@@ -249,6 +249,9 @@ export function ReadingView({
   const [englishVoice, setEnglishVoice] = React.useState<string | null | undefined>(
     undefined
   );
+  /** Todas las voces que ve el navegador, para diagnosticar el problema. */
+  const [voiceNames, setVoiceNames] = React.useState<string[]>([]);
+  const [checkingVoices, setCheckingVoices] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
   const [paused, setPaused] = React.useState(false);
   const [rate, setRate] = React.useState(1);
@@ -298,15 +301,19 @@ export function ReadingView({
     if (/Windows/i.test(navigator.userAgent)) {
       setSettingsHref("ms-settings:speech");
     }
-    let alive = true;
-    void detectEnglishVoice().then((name) => {
-      if (alive) setEnglishVoice(name);
-    });
+    void checkVoices();
     return () => {
-      alive = false;
       stopSpeech();
     };
   }, []);
+
+  async function checkVoices() {
+    setCheckingVoices(true);
+    const info = await detectVoices();
+    setEnglishVoice(info.english);
+    setVoiceNames(info.all);
+    setCheckingVoices(false);
+  }
 
   // Al cambiar de texto se reinicia todo: selección, voz, bloque, subrayados.
   React.useEffect(() => {
@@ -1251,23 +1258,50 @@ export function ReadingView({
       );
     }
     return (
-      <div
-        role="status"
-        className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-sm"
-      >
-        <span>Falta una voz en inglés. Sin ella la lectura se entrecorta.</span>
-        {settingsHref ? (
-          <a
-            href={settingsHref}
-            className="font-medium underline underline-offset-4"
-          >
-            Abrir configuración de voz
-          </a>
-        ) : (
-          <span className="text-xs opacity-70">
-            Búscala en Configuración del sistema, en Voz o Speech.
-          </span>
-        )}
+      <div role="status" className="mb-6 space-y-2 rounded-xl border px-4 py-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>Falta una voz en inglés. Sin ella la lectura se entrecorta.</span>
+          <div className="flex flex-wrap items-center gap-3">
+            {settingsHref ? (
+              <a href={settingsHref} className="font-medium underline underline-offset-4">
+                Abrir configuración de voz
+              </a>
+            ) : (
+              <span className="text-xs opacity-70">
+                Búscala en Configuración del sistema, en Voz o Speech.
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => void checkVoices()}
+              disabled={checkingVoices}
+              className="rounded-full border px-3 py-1 text-xs font-medium hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10"
+            >
+              {checkingVoices ? "Comprobando…" : "Volver a comprobar"}
+            </button>
+          </div>
+        </div>
+        <details className="text-xs opacity-80">
+          <summary className="cursor-pointer">
+            Voces que ve el navegador ({voiceNames.length})
+          </summary>
+          {voiceNames.length > 0 ? (
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+              {voiceNames.map((v) => (
+                <li key={v}>{v}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1.5">
+              El navegador no reporta ninguna voz. Cierra Chrome por completo, también
+              desde la bandeja del sistema, y vuelve a abrirlo.
+            </p>
+          )}
+          <p className="mt-1.5">
+            Si instalaste la voz con el navegador abierto, ciérralo por completo y ábrelo
+            otra vez.
+          </p>
+        </details>
       </div>
     );
   }

@@ -349,12 +349,19 @@ export function stopSpeech(): void {
 }
 
 /**
- * Nombre de la voz en inglés que se usará, o null si el navegador no tiene
- * ninguna instalada. Sin voz en inglés, el motor lee con una voz en otro
- * idioma y el resultado suena palabra por palabra.
+ * Voces que ve el navegador. Chrome carga la lista una vez por página: una
+ * voz instalada con el navegador abierto solo aparece después de cerrar el
+ * navegador por completo y volver a abrirlo.
  */
-export async function detectEnglishVoice(): Promise<string | null> {
-  if (!speechSupported()) return null;
-  await waitForVoices(1500);
-  return getEnglishVoice()?.name ?? null;
+export async function detectVoices(): Promise<{
+  english: string | null;
+  all: string[];
+}> {
+  if (!speechSupported()) return { english: null, all: [] };
+  await waitForVoices(3000);
+  const voices = refreshVoices();
+  return {
+    english: getEnglishVoice()?.name ?? null,
+    all: voices.map((v) => `${v.name} (${v.lang})`),
+  };
 }
