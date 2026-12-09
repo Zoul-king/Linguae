@@ -87,6 +87,12 @@ const READER_THEMES = {
 } as const;
 type ReaderTheme = keyof typeof READER_THEMES;
 
+/** Interlineado y ancho de columna del modo libro. */
+const LINE_HEIGHTS = { compacto: 1.6, normal: 1.8, amplio: 2 } as const;
+const MEASURES = { estrecho: "56ch", medio: "66ch", ancho: "76ch" } as const;
+type LineId = keyof typeof LINE_HEIGHTS;
+type MeasureId = keyof typeof MEASURES;
+
 const MAX_BLOCK_SENTENCES = 3;
 const MAX_BLOCK_CHARS = 380;
 /** Mitad del ancho de la burbuja, para que no se salga de la pantalla. */
@@ -257,6 +263,13 @@ export function ReadingView({
   const [readerTheme, setReaderTheme] = React.useState<ReaderTheme>("papel");
   const [readerFont, setReaderFont] = React.useState<ReaderFont>("sans");
   const [aaOpen, setAaOpen] = React.useState(false);
+  const [fontPx, setFontPx] = React.useState(18);
+  const [lineId, setLineId] = React.useState<LineId>("normal");
+  const [measure, setMeasure] = React.useState<MeasureId>("medio");
+  const [chromeVisible, setChromeVisible] = React.useState(true);
+  const [libroSettings, setLibroSettings] = React.useState(false);
+  /** Enlace a la configuración de voz del sistema (solo Windows, donde el enlace funciona). */
+  const [settingsHref, setSettingsHref] = React.useState<string | null>(null);
   /** Subrayados de esta lectura (viven en la página; se pierden al recargar). */
   const [marks, setMarks] = React.useState<Mark[]>([]);
   /** Barra flotante que aparece al seleccionar texto para subrayar. */
@@ -282,6 +295,9 @@ export function ReadingView({
 
   React.useEffect(() => {
     setHasSpeech(speechSupported());
+    if (/Windows/i.test(navigator.userAgent)) {
+      setSettingsHref("ms-settings:speech");
+    }
     let alive = true;
     void detectEnglishVoice().then((name) => {
       if (alive) setEnglishVoice(name);
@@ -343,6 +359,28 @@ export function ReadingView({
       document.removeEventListener("pointerdown", onPointer);
     };
   }, [bubble, selBar]);
+
+  // Modo libro: la página entera hace scroll. Calcula el progreso y oculta la barra al bajar.
+  React.useEffect(() => {
+    if (!isLibro) return;
+    let last = window.scrollY;
+    const onScroll = () => {
+      const el = textScrollRef.current;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const total = rect.height - window.innerHeight;
+        const scrolled = -rect.top;
+        setProgress(total > 0 ? Math.min(1, Math.max(0, scrolled / total)) : 0);
+      }
+      const y = window.scrollY;
+      if (Math.abs(y - last) > 6) {
+        setChromeVisible(y < last || y < 80);
+        last = y;
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [isLibro]);
 
   // En pantalla completa: Escape sale y el fondo deja de hacer scroll.
   React.useEffect(() => {
@@ -1123,19 +1161,7 @@ export function ReadingView({
           </button>
         </div>
 
-        {/* Aviso de voz: sin una voz en inglés la lectura se entrecorta */}
-        {englishVoice === null && hasSpeech && (
-          <div className="border-b bg-[hsl(var(--highlight)/0.18)] px-5 py-2.5 text-sm">
-            Tu navegador no tiene una voz en inglés instalada, así que la lectura usa una
-            voz en otro idioma y suena palabra por palabra. Instala una voz en inglés en
-            los ajustes de voz de tu sistema y recarga la página.
-          </div>
-        )}
-        {englishVoice && (
-          <p className="px-5 pt-1.5 text-[11px] text-muted-foreground">
-            Voz en inglés: {englishVoice}
-          </p>
-        )}
+        <div className="px-5 pt-2">{renderVoiceNotice()}</div>
         {!hasSpeech && (
           <p className="border-b bg-muted/20 px-5 py-2 text-sm text-destructive">
             Tu navegador no soporta lectura en voz alta (Web Speech API).
@@ -1216,10 +1242,330 @@ export function ReadingView({
     );
   }
 
+  /** Aviso corto de voz: enlace directo a la configuración en Windows. */
+  function renderVoiceNotice() {
+    if (englishVoice === undefined || !hasSpeech) return null;
+    if (englishVoice) {
+      return (
+        <p className="text-[11px] opacity-60">Voz en inglés: {englishVoice}</p>
+      );
+    }
+    return (
+      <div
+        role="status"
+        className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-sm"
+      >
+        <span>Falta una voz en inglés. Sin ella la lectura se entrecorta.</span>
+        {settingsHref ? (
+          <a
+            href={settingsHref}
+            className="font-medium underline underline-offset-4"
+          >
+            Abrir configuración de voz
+          </a>
+        ) : (
+          <span className="text-xs opacity-70">
+            Búscala en Configuración del sistema, en Voz o Speech.
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  /** Panel «Aa» del modo libro: tipografía, tamaño, interlineado, ancho, fondo y forma de leer. */
+  function renderLibroSettings() {
+    const theme = READER_THEMES[readerTheme];
+    const seg = <T extends string>(
+      options: { id: T; label: string }[],
+      value: T,
+      onPick: (v: T) => void
+    ) => (
+      <div className="flex gap-1 rounded-full border border-black/10 p-0.5 dark:border-white/10">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            aria-pressed={value === o.id}
+            onClick={() => onPick(o.id)}
+            className={cn(
+              "flex-1 rounded-full px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              value === o.id ? "bg-primary text-primary-foreground" : "opacity-70 hover:opacity-100"
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    );
+    const label = "mb-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-60";
+    return (
+      <div
+        role="dialog"
+        aria-label="Ajustes de lectura"
+        className="animate-fade-in-up absolute right-3 top-14 z-40 w-72 space-y-4 rounded-2xl border border-black/10 p-4 shadow-xl dark:border-white/10"
+        style={{ backgroundColor: theme.bg, color: theme.fg }}
+      >
+        <div>
+          <p className={label}>Tipografía</p>
+          {seg(
+            [
+              { id: "sans" as ReaderFont, label: "Sans" },
+              { id: "serif" as ReaderFont, label: "Serif" },
+            ],
+            readerFont,
+            setReaderFont
+          )}
+        </div>
+        <div>
+          <p className={label}>Tamaño</p>
+          <div className="flex items-center justify-between rounded-full border border-black/10 px-1 py-0.5 dark:border-white/10">
+            <button
+              type="button"
+              onClick={() => setFontPx((n) => Math.max(15, n - 1))}
+              aria-label="Letra más pequeña"
+              className="h-8 w-10 rounded-full text-sm font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              A−
+            </button>
+            <span className="text-sm tabular-nums">{fontPx}px</span>
+            <button
+              type="button"
+              onClick={() => setFontPx((n) => Math.min(26, n + 1))}
+              aria-label="Letra más grande"
+              className="h-8 w-10 rounded-full text-base font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              A+
+            </button>
+          </div>
+        </div>
+        <div>
+          <p className={label}>Interlineado</p>
+          {seg(
+            [
+              { id: "compacto" as LineId, label: "Compacto" },
+              { id: "normal" as LineId, label: "Normal" },
+              { id: "amplio" as LineId, label: "Amplio" },
+            ],
+            lineId,
+            setLineId
+          )}
+        </div>
+        <div>
+          <p className={label}>Ancho de columna</p>
+          {seg(
+            [
+              { id: "estrecho" as MeasureId, label: "Estrecho" },
+              { id: "medio" as MeasureId, label: "Medio" },
+              { id: "ancho" as MeasureId, label: "Ancho" },
+            ],
+            measure,
+            setMeasure
+          )}
+        </div>
+        <div>
+          <p className={label}>Fondo</p>
+          <div className="grid grid-cols-3 gap-2">
+            {(Object.keys(READER_THEMES) as ReaderTheme[]).map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={readerTheme === id}
+                onClick={() => setReaderTheme(id)}
+                className={cn(
+                  "rounded-xl border-2 px-2 py-2 text-xs font-medium transition-colors",
+                  readerTheme === id ? "border-primary" : "border-transparent"
+                )}
+                style={{ backgroundColor: READER_THEMES[id].bg, color: READER_THEMES[id].fg }}
+              >
+                {READER_THEMES[id].label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className={label}>Forma de leer</p>
+          {seg(
+            [
+              { id: "bloques" as ReadMode, label: "Por bloques" },
+              { id: "completo" as ReadMode, label: "Completo" },
+            ],
+            mode,
+            setMode
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /**
+   * Diseño de página para texto propio: barra superior que se oculta al leer,
+   * columna de ancho controlado y controles de audio en una sola píldora.
+   */
+  function renderLibro() {
+    const theme = READER_THEMES[readerTheme];
+    const surface: React.CSSProperties = {
+      backgroundColor: theme.bg,
+      color: theme.fg,
+      fontFamily:
+        readerFont === "sans"
+          ? "var(--font-inter), system-ui, sans-serif"
+          : "Georgia, 'Times New Roman', serif",
+    };
+    const toggleFullscreen = () => {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else void document.documentElement.requestFullscreen?.();
+    };
+    const lh = LINE_HEIGHTS[lineId];
+    return (
+      <div className="relative rounded-3xl pb-8" style={surface}>
+        <div
+          className="absolute inset-x-0 top-0 z-30 h-0.5 overflow-hidden rounded-t-3xl bg-black/5"
+          role="progressbar"
+          aria-label="Progreso de lectura"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(displayProgress * 100)}
+        >
+          <div
+            className="h-full bg-[hsl(var(--primary))] transition-[width] duration-300"
+            style={{ width: `${Math.round(displayProgress * 100)}%` }}
+          />
+        </div>
+
+        <header
+          className={cn(
+            "sticky top-0 z-30 flex items-center justify-between gap-3 rounded-t-3xl px-5 py-3 backdrop-blur transition-transform duration-300",
+            chromeVisible ? "translate-y-0" : "-translate-y-full"
+          )}
+          style={{ backgroundColor: `${theme.bg}ee` }}
+        >
+          <p className="truncate text-sm opacity-70">{title}</p>
+          <div className="relative flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setLibroSettings((v) => !v)}
+              aria-expanded={libroSettings}
+              aria-label="Ajustes de lectura"
+              className="inline-flex h-9 items-center rounded-full px-3 text-sm font-semibold opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Aa
+            </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              aria-label="Pantalla completa"
+              title="Pantalla completa"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Maximize2 className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        </header>
+
+        {libroSettings && renderLibroSettings()}
+
+        <article
+          ref={textScrollRef}
+          className="mx-auto w-full px-6 pb-44 pt-8 sm:px-10"
+          style={{ maxWidth: MEASURES[measure] }}
+        >
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] opacity-60">
+            {source}
+          </p>
+          <h1 className="mt-2 text-3xl font-semibold leading-tight sm:text-4xl">{title}</h1>
+          {description ? <p className="mt-3 text-base opacity-70">{description}</p> : null}
+          <p className="mt-3 text-sm opacity-60">
+            {wordCount} palabras · ~{readingMinutes} min de lectura
+          </p>
+
+          <div className="mt-8 mb-6">{renderVoiceNotice()}</div>
+
+          <div
+            className="whitespace-pre-line text-pretty"
+            style={{ fontSize: fontPx, lineHeight: lh }}
+          >
+            {isBlockMode
+              ? renderRange(currentBlock.start, currentBlock.end)
+              : renderRange(0, text.length)}
+          </div>
+
+          {isBlockMode && (
+            <div className="mt-10 flex items-center justify-between gap-3 border-t border-black/10 pt-4 dark:border-white/10">
+              <Button variant="ghost" size="sm" onClick={goPrev} disabled={safeIndex === 0} aria-label="Bloque anterior">
+                <ChevronLeft aria-hidden />
+                <span className="hidden sm:inline">Anterior</span>
+              </Button>
+              <span className="text-xs tabular-nums opacity-60">
+                Bloque {safeIndex + 1} de {blocks.length}
+              </span>
+              <Button size="sm" className="rounded-full" onClick={goNext}>
+                {isLastBlock ? <RotateCcw aria-hidden /> : <Check aria-hidden />}
+                {isLastBlock ? "Volver al inicio" : "Entendido, siguiente"}
+                {!isLastBlock && <ArrowRight aria-hidden />}
+              </Button>
+            </div>
+          )}
+
+          <div className="-mx-6 mt-10 sm:-mx-10">
+            {isBlockMode
+              ? renderVocabStrip(currentBlock.start, currentBlock.end, "En este bloque")
+              : renderVocabStrip(0, text.length, "Palabras de la lectura")}
+          </div>
+        </article>
+
+        <div className="sticky bottom-5 z-30 flex justify-center px-4">
+          <div className="flex items-center gap-1 rounded-full border border-black/10 bg-background/95 p-1 shadow-lg backdrop-blur dark:border-white/10">
+            <button
+              type="button"
+              onClick={handlePlay}
+              disabled={!hasSpeech}
+              aria-label={playing ? (paused ? "Reanudar" : "Pausar") : "Escuchar"}
+              className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+            >
+              {playing && !paused ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+              {playing ? (paused ? "Reanudar" : "Pausar") : isBlockMode ? "Escuchar bloque" : "Escuchar"}
+            </button>
+            {playing && (
+              <button
+                type="button"
+                onClick={handleStop}
+                aria-label="Detener"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
+              >
+                <Square className="h-4 w-4" aria-hidden />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleRateChange(Math.max(0.5, Number((rate - 0.1).toFixed(1))))}
+              aria-label="Más lento"
+              className="h-10 w-9 rounded-full text-base font-semibold text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              −
+            </button>
+            <span className="w-11 text-center text-xs tabular-nums text-foreground/70">{rate.toFixed(1)}x</span>
+            <button
+              type="button"
+              onClick={() => handleRateChange(Math.min(1.5, Number((rate + 0.1).toFixed(1))))}
+              aria-label="Más rápido"
+              className="h-10 w-9 rounded-full text-base font-semibold text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              +
+            </button>
+          </div>
+        </div>
+        {renderBubble()}
+        {renderSelectionBar()}
+      </div>
+    );
+  }
+
   /*
    * Envoltorio propio: evita que utilidades de espaciado de la página
    * (space-y-*) inyecten márgenes en el overlay fijo.
    */
+  if (isLibro) return renderLibro();
+
   return (
     <div className="w-full">
       {immersive ? (
