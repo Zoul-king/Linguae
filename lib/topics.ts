@@ -23,6 +23,11 @@ export interface TopicGroup {
   id: string;
   /** Nombre visible del grupo. */
   label: string;
+  /**
+   * Título de sección opcional que agrupa varios grupos consecutivos
+   * (p. ej. «Tiempos verbales» agrupa Presente, Pasado y Futuro).
+   */
+  section?: string;
   items: TopicItem[];
 }
 
@@ -33,7 +38,8 @@ export interface TopicGroup {
 export const GRAMMAR_GROUPS: TopicGroup[] = [
   {
     id: "presente",
-    label: "Tiempos de presente",
+    label: "Presente",
+    section: "Tiempos verbales",
     items: [
       { label: "Presente simple", hint: "I work / I don't work" },
       { label: "Presente continuo", hint: "I am working" },
@@ -45,7 +51,8 @@ export const GRAMMAR_GROUPS: TopicGroup[] = [
   },
   {
     id: "pasado",
-    label: "Tiempos de pasado",
+    label: "Pasado",
+    section: "Tiempos verbales",
     items: [
       { label: "Pasado simple", hint: "I worked" },
       { label: "Pasado continuo", hint: "I was working" },
@@ -56,6 +63,7 @@ export const GRAMMAR_GROUPS: TopicGroup[] = [
   {
     id: "futuro",
     label: "Futuro",
+    section: "Tiempos verbales",
     items: [
       { label: "Futuro con will", hint: "I will work" },
       { label: "Be going to", hint: "I am going to work" },
