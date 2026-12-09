@@ -22,19 +22,19 @@ import {
   X,
 } from "lucide-react";
 
-import { ReadingView } from "components/reading-view";
-import { Badge } from "components/ui/badge";
-import { Button } from "components/ui/button";
+import { ReadingView } from "@/components/reading-view";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "components/ui/card";
-import { Input } from "components/ui/input";
-import { Label } from "components/ui/label";
-import { Select } from "components/ui/select";
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import {
   CATEGORY_LABELS,
   LEVELS,
@@ -42,7 +42,7 @@ import {
   type Category,
   type Level,
   type Reading,
-} from "lib/content";
+} from "@/lib/content";
 import {
   FORMATS,
   GRAMMAR_GROUPS,
@@ -52,8 +52,8 @@ import {
   type FormatId,
   type LengthId,
   type TopicGroup,
-} from "lib/topics";
-import { cn } from "lib/utils";
+} from "@/lib/topics";
+import { cn } from "@/lib/utils";
 
 /* Descripción corta de cada nivel CEFR, para orientar sin tecnicismos. */
 const LEVEL_LABELS: Record<Level, string> = {
