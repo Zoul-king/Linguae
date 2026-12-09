@@ -268,9 +268,10 @@ function TopicPicker({
    * elegir o al cambiar); los demás se pliegan. */
   function pickItem(label: string) {
     onChange(label);
-    const owner = groups.find((g) => g.items.some((i) => i.label === label));
-    setOpenIds(owner ? [owner.id] : []);
+    /* Al elegir, todo se pliega: el grupo queda como una sola línea «Grupo: opción». */
+    setOpenIds([]);
   }
+
 
   return (
     <div className="overflow-hidden rounded-lg border">
@@ -337,12 +338,8 @@ function TopicPicker({
                           type="button"
                           onClick={() => toggleGroup(g.id)}
                           aria-expanded={isOpen}
-                          className="animate-scale-in flex w-full items-center gap-2 rounded-lg border border-primary/50 bg-primary/5 px-3 py-2 text-left shadow-sm transition-all duration-200 hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                          className="flex w-full items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          <Check
-                            className="h-4 w-4 shrink-0 text-primary"
-                            aria-hidden
-                          />
                           <span className="min-w-0 truncate text-sm">
                             <span className="font-semibold text-foreground">
                               {g.label}:
@@ -396,7 +393,7 @@ function TopicPicker({
                                   aria-label={item.label}
                                   title={`${item.label} · ${item.hint}`}
                                   className={cn(
-                                    "rounded-full border px-2.5 py-1 text-[13px] leading-tight transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                                    "rounded-md border px-2.5 py-1 text-[13px] leading-tight transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                                     active
                                       ? "border-primary bg-primary text-primary-foreground shadow-sm"
                                       : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
@@ -441,7 +438,7 @@ function TopicPicker({
                           </span>
                           {selected ? (
                             <span
-                              className="ml-auto inline-flex min-w-0 shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
+                              className="ml-auto inline-flex min-w-0 shrink-0 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
                               title={`Elegido: ${selected.label}`}
                             >
                               <Check
@@ -451,7 +448,7 @@ function TopicPicker({
                               <span className="truncate">{selected.label}</span>
                             </span>
                           ) : (
-                            <span className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                            <span className="ml-auto shrink-0 rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
                               {g.items.length}
                             </span>
                           )}
@@ -480,7 +477,7 @@ function TopicPicker({
                                       aria-pressed={active}
                                       title={item.hint}
                                       className={cn(
-                                        "rounded-full border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                                        "rounded-md border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                                         active
                                           ? "border-primary bg-primary text-primary-foreground shadow-sm"
                                           : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
@@ -648,7 +645,7 @@ function PromptPanel({ sel }: { sel: Omit<Selection, "level" | "category"> & {
 
         <div className="space-y-2">
           <Button
-            className="w-full rounded-full"
+            className="w-full rounded-md"
             disabled={!complete}
             onClick={handleCopy}
           >
@@ -666,7 +663,7 @@ function PromptPanel({ sel }: { sel: Omit<Selection, "level" | "category"> & {
           </Button>
           <Link
             href="/texto-propio"
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-input bg-background text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-input bg-background text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <FileUp aria-hidden />
             Ir a Texto propio
@@ -782,25 +779,14 @@ export default function HomePage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>Armar mi lectura</CardTitle>
               <div className="flex gap-2">
-                {hasSelection && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={clearSelection}
-                    aria-label="Limpiar la selección"
-                  >
-                    <X aria-hidden />
-                    Limpiar
-                  </Button>
-                )}
-                <Button
+                                <Button
                   variant="outline"
                   size="sm"
                   onClick={surpriseMe}
                   title="Abre una lectura al azar del catálogo"
                 >
                   <Shuffle aria-hidden />
-                  Sorpréndeme
+                  Aleatorio
                 </Button>
               </div>
             </div>
@@ -823,7 +809,7 @@ export default function HomePage() {
                     aria-pressed={level === l}
                     title={`${l} · ${LEVEL_LABELS[l]}`}
                     className={cn(
-                      "h-10 min-w-12 rounded-full border px-3 text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                      "h-10 min-w-12 rounded-md border px-3 text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                       level === l
                         ? "border-primary bg-primary text-primary-foreground shadow-sm"
                         : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
@@ -939,7 +925,7 @@ export default function HomePage() {
                           aria-pressed={active}
                           title={k.hint}
                           className={cn(
-                            "rounded-full border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                            "rounded-md border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                             active
                               ? "border-primary bg-primary text-primary-foreground shadow-sm"
                               : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
@@ -990,6 +976,14 @@ export default function HomePage() {
                 </div>
               </div>
             )}
+            {hasSelection && (
+              <div className="mt-5 flex justify-end border-t pt-3">
+                <Button variant="ghost" size="sm" onClick={clearSelection} aria-label="Limpiar la selección">
+                  <X aria-hidden />
+                  Limpiar selección
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -1038,7 +1032,7 @@ export default function HomePage() {
             <div className="flex flex-wrap justify-center gap-2 pt-1">
               <Button variant="outline" onClick={surpriseMe}>
                 <Shuffle aria-hidden />
-                Sorpréndeme con una del catálogo
+                Aleatorio del catálogo
               </Button>
             </div>
           </CardContent>
@@ -1061,7 +1055,7 @@ export default function HomePage() {
               </Button>
               <Button variant="outline" onClick={surpriseMe}>
                 <Shuffle aria-hidden />
-                Sorpréndeme
+                Aleatorio
               </Button>
             </div>
           </CardContent>

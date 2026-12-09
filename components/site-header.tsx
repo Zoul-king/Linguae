@@ -14,15 +14,14 @@ const NAV_LINKS: { href: string; icon: LucideIcon; label: string }[] = [
   { href: "/lista", icon: ListPlus, label: "Mi lista" },
 ];
 
-/** Mismo criterio de activo en escritorio y móvil: la portada solo coincide exacta. */
+/** La portada solo coincide exacta; las demás, por prefijo. */
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
 }
 
 /**
- * Encabezado fijo que se oculta al bajar y reaparece al subir, para leer sin
- * distracciones. En escritorio, las secciones van a la derecha de la marca.
- * En móvil, van en una fila deslizable debajo de la marca, al alcance del pulgar.
+ * Encabezado fijo que se oculta al bajar y reaparece al subir. Solo tiene
+ * las tres secciones y el cambio de tema.
  */
 export function SiteHeader() {
   const pathname = usePathname();
@@ -50,18 +49,8 @@ export function SiteHeader() {
         hidden && "-translate-y-full"
       )}
     >
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-          <span
-            aria-hidden
-            className="grid h-7 w-7 place-items-center rounded-lg bg-primary text-xs font-bold text-primary-foreground"
-          >
-            L
-          </span>
-          Linguae
-        </Link>
-
-        <nav aria-label="Navegación principal" className="hidden items-center gap-1 sm:flex">
+      <div className="mx-auto flex h-12 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+        <nav aria-label="Secciones" className="flex min-w-0 items-center gap-1">
           {NAV_LINKS.map(({ href, icon: Icon, label }) => {
             const active = isActive(pathname, href);
             return (
@@ -70,46 +59,20 @@ export function SiteHeader() {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors",
+                  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors",
                   active
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-primary/10 text-primary"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground"
                 )}
               >
-                <Icon className="h-4 w-4" aria-hidden />
-                {label}
+                <Icon className="h-4 w-4 shrink-0" aria-hidden />
+                <span className="truncate">{label}</span>
               </Link>
             );
           })}
         </nav>
-
         <ThemeToggle />
       </div>
-
-      <nav
-        aria-label="Secciones"
-        className="scrollbar-none flex gap-2 overflow-x-auto px-4 pb-2.5 sm:hidden"
-      >
-        {NAV_LINKS.map(({ href, icon: Icon, label }) => {
-          const active = isActive(pathname, href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
-                active
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-transparent bg-muted/60 text-muted-foreground"
-              )}
-            >
-              <Icon className="h-4 w-4" aria-hidden />
-              {label}
-            </Link>
-          );
-        })}
-      </nav>
     </header>
   );
 }

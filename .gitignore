@@ -28,3 +28,6 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
+
+# Worker de pdf.js copiado al instalar (lo genera scripts/copy-pdf-worker.mjs)
+public/pdf.worker.min.mjs

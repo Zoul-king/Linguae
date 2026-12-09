@@ -79,10 +79,11 @@ async function doLookup(word: string): Promise<WordLookup | null> {
   if (isRecord(memory) && isRecord(memory.responseData)) {
     const t = memory.responseData.translatedText;
     // MyMemory devuelve avisos en el mismo campo cuando se queda sin cuota.
+    // Si la traducción es igual a la palabra (hotel, radio, taxi) sigue siendo
+    // válida: no se descarta. Solo se descartan los avisos del servicio.
     if (
       typeof t === "string" &&
       t.trim() &&
-      t.trim().toLowerCase() !== word &&
       !/MYMEMORY|QUERY LENGTH/i.test(t) &&
       t.length < 80
     ) {

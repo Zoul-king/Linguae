@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 
+import { FullscreenFab } from "@/components/fullscreen-fab";
 import { SiteHeader } from "@/components/site-header";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
@@ -51,10 +52,11 @@ export default function RootLayout({
           <SiteHeader />
           <main
             id="contenido"
-            className="mx-auto w-full max-w-6xl flex-1 px-4 pb-12 pt-[6.5rem] sm:px-6 sm:pt-20 lg:px-8"
+            className="mx-auto w-full max-w-6xl flex-1 px-4 pb-12 pt-16 sm:px-6 lg:px-8"
           >
             {children}
           </main>
+          <FullscreenFab />
           <footer className="border-t">
             <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-5 text-xs text-muted-foreground sm:px-6 lg:px-8">
               <span>Linguae</span>

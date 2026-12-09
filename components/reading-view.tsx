@@ -4,13 +4,12 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowRight,
+  Pencil,
   BookmarkPlus,
   Check,
   ChevronLeft,
   Eraser,
   Highlighter,
-  Maximize2,
-  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -24,7 +23,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Slider } from "@/components/ui/slider";
 import { dictionary, type Keyword } from "@/lib/content";
 import { lookupWord } from "@/lib/define";
 import { db } from "@/lib/db";
@@ -81,11 +79,18 @@ type ReaderFont = "sans" | "serif";
 
 /** Temas de la superficie de lectura (solo el texto, no toda la página). */
 const READER_THEMES = {
+  auto: {
+    label: "Automático",
+    bg: "hsl(var(--card))",
+    fg: "hsl(var(--card-foreground))",
+  },
   papel: { label: "Papel", bg: "#fbf8f1", fg: "#1f1b16" },
   sepia: { label: "Sepia", bg: "#f4ecd8", fg: "#3b2f1e" },
   oscuro: { label: "Oscuro", bg: "#171513", fg: "#e6dfd0" },
 } as const;
 type ReaderTheme = keyof typeof READER_THEMES;
+/** Velocidades disponibles: tres botones, sin deslizador. */
+const SPEEDS = [0.5, 0.75, 1] as const;
 
 /** Interlineado y ancho de columna del modo libro. */
 const LINE_HEIGHTS = { compacto: 1.6, normal: 1.8, amplio: 2 } as const;
@@ -93,8 +98,9 @@ const MEASURES = { estrecho: "56ch", medio: "66ch", ancho: "76ch" } as const;
 type LineId = keyof typeof LINE_HEIGHTS;
 type MeasureId = keyof typeof MEASURES;
 
-const MAX_BLOCK_SENTENCES = 3;
-const MAX_BLOCK_CHARS = 380;
+/** Un párrafo por bloque. Solo se parte si el párrafo pasa de estos caracteres. */
+const MAX_BLOCK_SENTENCES = Number.POSITIVE_INFINITY;
+const MAX_BLOCK_CHARS = 700;
 /** Mitad del ancho de la burbuja, para que no se salga de la pantalla. */
 const BUBBLE_HALF_WIDTH = 150;
 
@@ -119,6 +125,66 @@ function tokenize(text: string, keywords: Set<string>): Token[] {
     });
   }
   return tokens;
+}
+
+/** Palabra que contiene una posición, por búsqueda binaria (tokens ordenados). */
+function findTokenAt(tokens: Token[], pos: number): Token | null {
+  let lo = 0;
+  let hi = tokens.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const t = tokens[mid];
+    if (pos < t.start) hi = mid - 1;
+    else if (pos >= t.end) lo = mid + 1;
+    else return t;
+  }
+  return null;
+}
+
+/** Trozo de texto con su palabra (si la hay) y si está subrayado. */
+interface Segment {
+  a: number;
+  b: number;
+  tok: Token | null;
+  marked: boolean;
+}
+
+/**
+ * Corta el rango [from, to) en trozos según palabras y subrayados. Se calcula
+ * una sola vez por texto, bloque y subrayado; al leer en voz alta no se repite.
+ */
+function buildSegments(
+  tokens: Token[],
+  marks: Mark[],
+  from: number,
+  to: number
+): Segment[] {
+  const cuts = new Set<number>([from, to]);
+  for (const t of tokens) {
+    if (t.end <= from) continue;
+    if (t.start >= to) break;
+    cuts.add(Math.max(from, t.start));
+    cuts.add(Math.min(to, t.end));
+  }
+  for (const m of marks) {
+    if (m.to <= from || m.from >= to) continue;
+    cuts.add(Math.max(from, m.from));
+    cuts.add(Math.min(to, m.to));
+  }
+  const points = [...cuts].sort((x, y) => x - y);
+  const out: Segment[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    if (b <= a) continue;
+    out.push({
+      a,
+      b,
+      tok: findTokenAt(tokens, a),
+      marked: marks.some((m) => a >= m.from && b <= m.to),
+    });
+  }
+  return out;
 }
 
 /** Parte el texto en bloques: por párrafo y, dentro, de tres oraciones como mucho. */
@@ -203,6 +269,8 @@ interface ReadingViewProps {
   badges?: string[];
   /** "libro": diseño sobrio tipo página de lectura, sin tarjeta. */
   variant?: "tarjeta" | "libro";
+  /** Solo en "libro": vuelve a la pantalla de edición del texto. */
+  onBack?: () => void;
 }
 
 export function ReadingView({
@@ -214,6 +282,7 @@ export function ReadingView({
   useDictionary = false,
   badges = [],
   variant = "tarjeta",
+  onBack,
 }: ReadingViewProps) {
   const isLibro = variant === "libro";
   const keywordMap = React.useMemo(
@@ -258,12 +327,13 @@ export function ReadingView({
   /** Tamaño de letra del texto: 0 normal, 1 grande, 2 muy grande. */
   const [fontScale, setFontScale] = React.useState(1);
   const [boundary, setBoundary] = React.useState<number | null>(null);
-  const [immersive, setImmersive] = React.useState(false);
+  /** Hasta dónde se ha leído: lo anterior queda marcado suave en el texto. */
+  const [spokenPos, setSpokenPos] = React.useState(0);
   /** Progreso (0–1) del scroll en modo completo. */
   const [progress, setProgress] = React.useState(0);
   /** Palabras cuyo significado en español ya se mostró en la lista de palabras. */
   const [revealed, setRevealed] = React.useState<Set<string>>(() => new Set());
-  const [readerTheme, setReaderTheme] = React.useState<ReaderTheme>("papel");
+  const [readerTheme, setReaderTheme] = React.useState<ReaderTheme>("auto");
   const [readerFont, setReaderFont] = React.useState<ReaderFont>("sans");
   const [aaOpen, setAaOpen] = React.useState(false);
   const [fontPx, setFontPx] = React.useState(18);
@@ -294,6 +364,12 @@ export function ReadingView({
   const displayProgress = isBlockMode
     ? (safeIndex + 1) / blocks.length
     : progress;
+  const rangeFrom = isBlockMode ? currentBlock.start : 0;
+  const rangeTo = isBlockMode ? currentBlock.end : text.length;
+  const segments = React.useMemo(
+    () => buildSegments(tokens, marks, rangeFrom, rangeTo),
+    [tokens, marks, rangeFrom, rangeTo]
+  );
 
   React.useEffect(() => {
     setHasSpeech(speechSupported());
@@ -323,9 +399,10 @@ export function ReadingView({
     setPlaying(false);
     setPaused(false);
     setBoundary(null);
-    setImmersive(false);
+    setSpokenPos(0);
     setProgress(0);
     setBlockIndex(0);
+    setSpokenPos(0);
     setRevealed(new Set());
     setMarks([]);
     stopSpeech();
@@ -381,21 +458,6 @@ export function ReadingView({
     return () => window.removeEventListener("scroll", onScroll);
   }, [isLibro]);
 
-  // En pantalla completa: Escape sale y el fondo deja de hacer scroll.
-  React.useEffect(() => {
-    if (!immersive) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setImmersive(false);
-    };
-    document.addEventListener("keydown", onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [immersive]);
-
   function handleStop() {
     stopSpeech();
     setPlaying(false);
@@ -412,12 +474,16 @@ export function ReadingView({
 
   /** Lee desde un carácter hasta el final del bloque (o del texto en modo completo). */
   function speakFrom(from: number) {
+    setSpokenPos(from);
     speak({
       text,
       rate,
       fromIndex: from,
       toIndex: rangeEnd,
-      onBoundary: setBoundary,
+      onBoundary: (b) => {
+        setBoundary(b);
+        setSpokenPos((p) => Math.max(p, b));
+      },
       onEnd: () => {
         setPlaying(false);
         setPaused(false);
@@ -453,6 +519,35 @@ export function ReadingView({
         speakFrom(boundary ?? rangeStart);
       }, 250);
     }
+  }
+
+  /** Tres botones de velocidad: 0.5, 0.75 y 1. */
+  function renderSpeed(compact: boolean) {
+    return (
+      <div
+        role="group"
+        aria-label="Velocidad de lectura"
+        className="inline-flex shrink-0 items-center gap-0.5 rounded-md border bg-background p-0.5"
+      >
+        {SPEEDS.map((v) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={rate === v}
+            onClick={() => handleRateChange(v)}
+            className={cn(
+              "min-w-10 rounded px-2.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              compact ? "h-9" : "h-8",
+              rate === v
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {String(v)}
+          </button>
+        ))}
+      </div>
+    );
   }
 
   function goPrev() {
@@ -544,10 +639,7 @@ export function ReadingView({
   const readingMinutes = Math.max(1, Math.round(wordCount / 130));
 
   /** Palabra que se está leyendo en voz alta (la que contiene el resaltado). */
-  const activeToken =
-    boundary == null
-      ? null
-      : tokens.find((t) => boundary >= t.start && boundary < t.end) ?? null;
+  const activeToken = boundary == null ? null : findTokenAt(tokens, boundary);
 
   // Durante la voz alta, la palabra leída se mantiene centrada en el panel.
   React.useEffect(() => {
@@ -563,36 +655,12 @@ export function ReadingView({
    * el subrayado y la selección sepan dónde está. Las palabras son tocables
    * (con la burbuja), y las que tienen entrada en el catálogo van en negritas.
    */
-  function renderRange(from: number, to: number) {
-    const cuts = new Set<number>([from, to]);
-    for (const t of tokens) {
-      if (t.end <= from) continue;
-      if (t.start >= to) break;
-      cuts.add(Math.max(from, t.start));
-      cuts.add(Math.min(to, t.end));
-    }
-    for (const m of marks) {
-      if (m.to <= from || m.from >= to) continue;
-      cuts.add(Math.max(from, m.from));
-      cuts.add(Math.min(to, m.to));
-    }
-    const points = [...cuts].sort((a, b) => a - b);
-    const out: React.ReactNode[] = [];
-    let ti = 0;
-    for (let i = 0; i < points.length - 1; i++) {
-      const a = points[i];
-      const b = points[i + 1];
-      if (b <= a) continue;
-      while (ti < tokens.length && tokens[ti].end <= a) ti++;
-      const tok =
-        ti < tokens.length && tokens[ti].start <= a && a < tokens[ti].end
-          ? tokens[ti]
-          : null;
-      const marked = marks.some((m) => a >= m.from && b <= m.to);
+  /** Dibuja los trozos calculados: cada uno lleva data-s para la selección y el subrayado. */
+  function renderSegments() {
+    return segments.map(({ a, b, tok, marked }) => {
       const piece = text.slice(a, b);
-
       if (!tok) {
-        out.push(
+        return (
           <span
             key={a}
             data-s={a}
@@ -601,10 +669,10 @@ export function ReadingView({
             {piece}
           </span>
         );
-        continue;
       }
       const active = activeToken === tok;
-      out.push(
+      const spoken = tok.end <= spokenPos && tok.start >= rangeFrom;
+      return (
         <span
           key={a}
           data-s={a}
@@ -623,14 +691,14 @@ export function ReadingView({
             tok.keyword &&
               "font-semibold text-primary underline decoration-primary/50 decoration-dotted underline-offset-4 hover:decoration-solid",
             marked && "bg-[hsl(var(--highlight)/0.45)]",
+            spoken && !active && "bg-[hsl(var(--highlight)/0.2)]",
             active && "bg-[hsl(var(--highlight))] text-foreground decoration-solid"
           )}
         >
           {piece}
         </span>
       );
-    }
-    return out;
+    });
   }
 
   /** Al soltar la selección dentro del texto, se ofrece subrayarla. */
@@ -783,7 +851,7 @@ export function ReadingView({
             type="button"
             onClick={() => setBubble(null)}
             aria-label="Cerrar"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <X className="h-3.5 w-3.5" aria-hidden />
           </button>
@@ -841,7 +909,7 @@ export function ReadingView({
                 onClick={hearWord}
                 disabled={!hasSpeech}
                 aria-label={`Escuchar ${selected.word}`}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border text-muted-foreground transition-colors hover:text-primary disabled:opacity-40"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border text-muted-foreground transition-colors hover:text-primary disabled:opacity-40"
               >
                 <Volume2 className="h-4 w-4" aria-hidden />
               </button>
@@ -852,7 +920,7 @@ export function ReadingView({
               ) : (
                 <Button
                   size="sm"
-                  className="h-8 rounded-full px-3 text-xs"
+                  className="h-8 rounded-md px-3 text-xs"
                   onClick={() => saveWord(selected)}
                 >
                   <BookmarkPlus aria-hidden />
@@ -878,12 +946,12 @@ export function ReadingView({
         className="fixed z-[80] -translate-x-1/2 -translate-y-full"
         style={{ left: selBar.x, top: selBar.y }}
       >
-      <div className="animate-fade-in-up flex items-center gap-1 rounded-full border bg-popover p-1 shadow-lg">
+      <div className="animate-fade-in-up flex items-center gap-1 rounded-md border bg-popover p-1 shadow-lg">
         {overlaps ? (
           <button
             type="button"
             onClick={() => removeMarks(selBar.from, selBar.to)}
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium hover:bg-accent"
+            className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium hover:bg-accent"
           >
             <Eraser className="h-3.5 w-3.5" aria-hidden /> Quitar subrayado
           </button>
@@ -891,7 +959,7 @@ export function ReadingView({
           <button
             type="button"
             onClick={() => addMark(selBar.from, selBar.to)}
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium hover:bg-accent"
+            className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium hover:bg-accent"
           >
             <Highlighter className="h-3.5 w-3.5" aria-hidden /> Subrayar
           </button>
@@ -902,17 +970,17 @@ export function ReadingView({
     );
   }
 
-  /** Selector «Por bloques | Completo». */
+  /** Selector «Por párrafos | Completo». */
   function renderModeToggle() {
     const options: { id: ReadMode; label: string }[] = [
-      { id: "bloques", label: "Por bloques" },
+      { id: "bloques", label: "Por párrafos" },
       { id: "completo", label: "Completo" },
     ];
     return (
       <div
         role="group"
         aria-label="Forma de leer"
-        className="inline-flex items-center rounded-full border bg-background p-0.5 text-xs font-medium"
+        className="inline-flex items-center rounded-md border bg-background p-0.5 text-xs font-medium"
       >
         {options.map((o) => (
           <button
@@ -921,7 +989,7 @@ export function ReadingView({
             onClick={() => setMode(o.id)}
             aria-pressed={mode === o.id}
             className={cn(
-              "rounded-full px-3 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "rounded-md px-3 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               mode === o.id
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground"
@@ -946,7 +1014,7 @@ export function ReadingView({
     }));
     const option = (active: boolean) =>
       cn(
-        "flex-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "flex-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         active
           ? "bg-primary text-primary-foreground"
           : "text-muted-foreground hover:text-foreground"
@@ -958,7 +1026,7 @@ export function ReadingView({
           onClick={() => setAaOpen((v) => !v)}
           aria-expanded={aaOpen}
           aria-label="Ajustes de lectura"
-          className="inline-flex h-8 items-center justify-center rounded-full border bg-background px-3 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex h-8 items-center justify-center rounded-md border bg-background px-3 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Aa
         </button>
@@ -970,7 +1038,7 @@ export function ReadingView({
           >
             <div>
               <p className="mb-1.5 text-xs font-medium text-muted-foreground">Tipografía</p>
-              <div className="flex gap-1 rounded-full border bg-background p-0.5">
+              <div className="flex gap-1 rounded-md border bg-background p-0.5">
                 {fonts.map((f) => (
                   <button
                     key={f.id}
@@ -986,7 +1054,7 @@ export function ReadingView({
             </div>
             <div>
               <p className="mb-1.5 text-xs font-medium text-muted-foreground">Fondo</p>
-              <div className="flex gap-1 rounded-full border bg-background p-0.5">
+              <div className="flex gap-1 rounded-md border bg-background p-0.5">
                 {themes.map((t) => (
                   <button
                     key={t.id}
@@ -1091,7 +1159,7 @@ export function ReadingView({
           <Button
             onClick={handlePlay}
             disabled={!hasSpeech}
-            className="rounded-full"
+            className="rounded-md"
           >
             {playing ? (
               paused ? (
@@ -1102,31 +1170,18 @@ export function ReadingView({
             ) : (
               <Volume2 aria-hidden />
             )}
-            {playing ? (paused ? "Reanudar" : "Pausar") : isBlockMode ? "Escuchar bloque" : "Escuchar"}
+            {playing ? (paused ? "Reanudar" : "Pausar") : isBlockMode ? "Escuchar párrafo" : "Escuchar"}
           </Button>
           {playing && (
-            <Button variant="outline" className="rounded-full" onClick={handleStop}>
+            <Button variant="outline" className="rounded-md" onClick={handleStop}>
               <Square aria-hidden />
               Detener
             </Button>
           )}
-          <div className="flex min-w-40 flex-1 items-center gap-2 px-1 sm:min-w-56">
-            <span className="whitespace-nowrap text-sm text-muted-foreground">Velocidad</span>
-            <Slider
-              value={rate}
-              min={0.5}
-              max={1.5}
-              step={0.1}
-              onChange={handleRateChange}
-              aria-label="Velocidad de lectura"
-            />
-            <span className="w-9 text-right text-sm tabular-nums text-muted-foreground">
-              {rate.toFixed(1)}x
-            </span>
-          </div>
+          {renderSpeed(false)}
           {/* Tamaño de letra del texto */}
           <div
-            className="flex items-center gap-0.5 rounded-full border bg-background/70 p-0.5"
+            className="flex items-center gap-0.5 rounded-md border bg-background/70 p-0.5"
             role="group"
             aria-label="Tamaño de letra"
           >
@@ -1135,7 +1190,7 @@ export function ReadingView({
               onClick={() => setFontScale((s) => Math.max(0, s - 1))}
               disabled={fontScale === 0}
               aria-label="Letra más pequeña"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-xs font-bold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent"
             >
               A−
             </button>
@@ -1144,26 +1199,11 @@ export function ReadingView({
               onClick={() => setFontScale((s) => Math.min(2, s + 1))}
               disabled={fontScale === 2}
               aria-label="Letra más grande"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 disabled:hover:bg-transparent"
             >
               A+
             </button>
           </div>
-          {/* Pantalla completa: solo icono y la etiqueta que hace falta */}
-          <button
-            type="button"
-            onClick={() => setImmersive((v) => !v)}
-            aria-pressed={immersive}
-            title={immersive ? "Salir de pantalla completa (Esc)" : "Pantalla completa"}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {immersive ? (
-              <Minimize2 className="h-3.5 w-3.5" aria-hidden />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" aria-hidden />
-            )}
-            {immersive ? "Salir" : "Pantalla completa"}
-          </button>
         </div>
 
         <div className="px-5 pt-2">{renderVoiceNotice()}</div>
@@ -1189,7 +1229,7 @@ export function ReadingView({
                     ? "var(--font-inter), system-ui, sans-serif"
                     : "Georgia, 'Times New Roman', serif",
               }}
-              className="scroll-fina min-h-0 flex-1 overflow-y-auto px-5 py-8 sm:px-8 xl:px-10"
+              className="scroll-fina max-h-[60dvh] min-h-0 overflow-y-auto px-5 py-8 sm:max-h-[66dvh] sm:px-8 xl:px-10"
             >
               <p
                 className={cn(
@@ -1199,14 +1239,12 @@ export function ReadingView({
                   fontScale === 2 && "text-xl sm:text-[1.6rem] sm:leading-[1.7]"
                 )}
               >
-                {isBlockMode
-                  ? renderRange(currentBlock.start, currentBlock.end)
-                  : renderRange(0, text.length)}
+                {renderSegments()}
               </p>
             </div>
 
             {isBlockMode
-              ? renderVocabStrip(currentBlock.start, currentBlock.end, "En este bloque")
+              ? renderVocabStrip(currentBlock.start, currentBlock.end, "En este párrafo")
               : renderVocabStrip(0, text.length, "Palabras de la lectura")}
 
             {/* Navegación por bloques: entiendes el bloque, pasas al siguiente */}
@@ -1217,7 +1255,7 @@ export function ReadingView({
                   size="sm"
                   onClick={goPrev}
                   disabled={safeIndex === 0}
-                  aria-label="Bloque anterior"
+                  aria-label="Párrafo anterior"
                 >
                   <ChevronLeft aria-hidden />
                   <span className="hidden sm:inline">Anterior</span>
@@ -1226,12 +1264,12 @@ export function ReadingView({
                   Bloque {safeIndex + 1} de {blocks.length}
                 </span>
                 {isLastBlock ? (
-                  <Button size="sm" className="rounded-full" onClick={goNext}>
+                  <Button size="sm" className="rounded-md" onClick={goNext}>
                     <RotateCcw aria-hidden />
                     Volver al inicio
                   </Button>
                 ) : (
-                  <Button size="sm" className="rounded-full" onClick={goNext}>
+                  <Button size="sm" className="rounded-md" onClick={goNext}>
                     <Check aria-hidden />
                     Entendido, siguiente
                     <ArrowRight aria-hidden />
@@ -1273,7 +1311,7 @@ export function ReadingView({
               type="button"
               onClick={() => void checkVoices()}
               disabled={checkingVoices}
-              className="rounded-full border px-3 py-1 text-xs font-medium hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10"
+              className="rounded-md border px-3 py-1 text-xs font-medium hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/10"
             >
               {checkingVoices ? "Comprobando…" : "Volver a comprobar"}
             </button>
@@ -1312,7 +1350,7 @@ export function ReadingView({
       value: T,
       onPick: (v: T) => void
     ) => (
-      <div className="flex gap-1 rounded-full border border-black/10 p-0.5 dark:border-white/10">
+      <div className="flex gap-1 rounded-md border border-black/10 p-0.5 dark:border-white/10">
         {options.map((o) => (
           <button
             key={o.id}
@@ -1320,7 +1358,7 @@ export function ReadingView({
             aria-pressed={value === o.id}
             onClick={() => onPick(o.id)}
             className={cn(
-              "flex-1 rounded-full px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               value === o.id ? "bg-primary text-primary-foreground" : "opacity-70 hover:opacity-100"
             )}
           >
@@ -1350,12 +1388,12 @@ export function ReadingView({
         </div>
         <div>
           <p className={label}>Tamaño</p>
-          <div className="flex items-center justify-between rounded-full border border-black/10 px-1 py-0.5 dark:border-white/10">
+          <div className="flex items-center justify-between rounded-md border border-black/10 px-1 py-0.5 dark:border-white/10">
             <button
               type="button"
               onClick={() => setFontPx((n) => Math.max(15, n - 1))}
               aria-label="Letra más pequeña"
-              className="h-8 w-10 rounded-full text-sm font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+              className="h-8 w-10 rounded-md text-sm font-semibold hover:bg-black/5 dark:hover:bg-white/10"
             >
               A−
             </button>
@@ -1364,7 +1402,7 @@ export function ReadingView({
               type="button"
               onClick={() => setFontPx((n) => Math.min(26, n + 1))}
               aria-label="Letra más grande"
-              className="h-8 w-10 rounded-full text-base font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+              className="h-8 w-10 rounded-md text-base font-semibold hover:bg-black/5 dark:hover:bg-white/10"
             >
               A+
             </button>
@@ -1414,30 +1452,13 @@ export function ReadingView({
             ))}
           </div>
         </div>
-        <div>
-          <p className={label}>Forma de leer</p>
-          {seg(
-            [
-              { id: "bloques" as ReadMode, label: "Por bloques" },
-              { id: "completo" as ReadMode, label: "Completo" },
-            ],
-            mode,
-            setMode
-          )}
-        </div>
       </div>
     );
   }
 
-  /** Pantalla completa del navegador (la barra del sistema también se oculta). */
-  function toggleFullscreen() {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void document.documentElement.requestFullscreen?.();
-  }
-
   /**
-   * Diseño de página para texto propio: barra superior que se oculta al leer,
-   * columna de ancho controlado y controles de audio en una sola píldora.
+   * Lectura de texto propio: solo el texto. Arriba, escuchar a la izquierda y
+   * el modo de lectura a la derecha. Abajo, velocidad y ajustes «Aa».
    */
   function renderLibro() {
     const theme = READER_THEMES[readerTheme];
@@ -1451,9 +1472,9 @@ export function ReadingView({
     };
     const lh = LINE_HEIGHTS[lineId];
     return (
-      <div className="relative rounded-3xl pb-6" style={surface}>
+      <div className="relative min-h-dvh" style={surface}>
         <div
-          className="absolute inset-x-0 top-0 z-30 h-0.5 overflow-hidden rounded-t-3xl bg-black/5"
+          className="fixed inset-x-0 top-0 z-30 h-0.5 bg-black/5"
           role="progressbar"
           aria-label="Progreso de lectura"
           aria-valuemin={0}
@@ -1466,67 +1487,18 @@ export function ReadingView({
           />
         </div>
 
-
-
-        <article
-          ref={textScrollRef}
-          className="mx-auto w-full px-5 pb-32 pt-6 sm:px-10 sm:pt-10"
-          style={{ maxWidth: MEASURES[measure] }}
+        <div
+          className="sticky top-0 z-30 flex items-center justify-between gap-2 px-3 py-2.5 backdrop-blur-md"
+          style={{ backgroundColor: `color-mix(in srgb, ${theme.bg} 90%, transparent)` }}
         >
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] opacity-60">
-            {source}
-          </p>
-          <h1 className="mt-2 text-3xl font-semibold leading-tight sm:text-4xl">{title}</h1>
-          {description ? <p className="mt-3 text-base opacity-70">{description}</p> : null}
-          <p className="mt-3 text-sm opacity-60">
-            {wordCount} palabras · ~{readingMinutes} min de lectura
-          </p>
-
-          <div className="mt-8 mb-6">{renderVoiceNotice()}</div>
-
-          <div
-            className="whitespace-pre-line text-pretty"
-            style={{ fontSize: fontPx, lineHeight: lh }}
-          >
-            {isBlockMode
-              ? renderRange(currentBlock.start, currentBlock.end)
-              : renderRange(0, text.length)}
-          </div>
-
-          {isBlockMode && (
-            <div className="mt-10 flex items-center justify-between gap-3 border-t border-black/10 pt-4 dark:border-white/10">
-              <Button variant="ghost" size="sm" onClick={goPrev} disabled={safeIndex === 0} aria-label="Bloque anterior">
-                <ChevronLeft aria-hidden />
-                <span className="hidden sm:inline">Anterior</span>
-              </Button>
-              <span className="whitespace-nowrap text-xs tabular-nums opacity-60">
-                {safeIndex + 1} / {blocks.length}
-              </span>
-              <Button size="sm" className="rounded-full" onClick={goNext}>
-                {isLastBlock ? <RotateCcw aria-hidden /> : <Check aria-hidden />}
-                {isLastBlock ? "Volver al inicio" : "Entendido, siguiente"}
-                {!isLastBlock && <ArrowRight aria-hidden />}
-              </Button>
-            </div>
-          )}
-
-          <div className="-mx-6 mt-10 sm:-mx-10">
-            {isBlockMode
-              ? renderVocabStrip(currentBlock.start, currentBlock.end, "En este bloque")
-              : renderVocabStrip(0, text.length, "Palabras de la lectura")}
-          </div>
-        </article>
-
-        <div className="sticky bottom-4 z-30 flex justify-center px-3">
-          <div className="relative flex items-center gap-1 rounded-full border border-black/10 bg-background/95 p-1 shadow-lg backdrop-blur dark:border-white/10">
-            {libroSettings && renderLibroSettings()}
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={handlePlay}
               disabled={!hasSpeech}
               aria-label={playing ? (paused ? "Reanudar" : "Pausar") : "Escuchar"}
               title={playing ? (paused ? "Reanudar" : "Pausar") : "Escuchar"}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-black/10 transition-colors hover:bg-black/5 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/10"
             >
               {playing && !paused ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
             </button>
@@ -1535,46 +1507,77 @@ export function ReadingView({
                 type="button"
                 onClick={handleStop}
                 aria-label="Detener"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-black/10 transition-colors hover:bg-black/5 dark:border-white/10 dark:hover:bg-white/10"
               >
-                <Square className="h-4 w-4" aria-hidden />
+                <Square className="h-3.5 w-3.5" aria-hidden />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => handleRateChange(Math.max(0.5, Number((rate - 0.1).toFixed(1))))}
-              aria-label="Más lento"
-              className="h-10 w-9 rounded-full text-base font-semibold text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
-            >
-              −
-            </button>
-            <span className="w-10 text-center text-xs tabular-nums text-foreground/70">{rate.toFixed(1)}x</span>
-            <button
-              type="button"
-              onClick={() => handleRateChange(Math.min(1.5, Number((rate + 0.1).toFixed(1))))}
-              aria-label="Más rápido"
-              className="h-10 w-9 rounded-full text-base font-semibold text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
-            >
-              +
-            </button>
-            <span aria-hidden className="mx-0.5 h-5 w-px bg-black/10 dark:bg-white/10" />
+          </div>
+          <div className="flex items-center gap-1.5">
+            {renderReadMode()}
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Editar texto"
+                title="Editar texto"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-black/10 transition-colors hover:bg-black/5 dark:border-white/10 dark:hover:bg-white/10"
+              >
+                <Pencil className="h-4 w-4" aria-hidden />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {englishVoice === null && hasSpeech && (
+          <p className="px-5 pt-3 text-xs opacity-70">
+            Falta una voz en inglés: la lectura suena entrecortada.{" "}
+            {settingsHref && (
+              <a href={settingsHref} className="underline underline-offset-4">
+                Abrir configuración de voz
+              </a>
+            )}
+          </p>
+        )}
+
+        <article
+          ref={textScrollRef}
+          className="mx-auto w-full px-6 pb-36 pt-8 sm:px-10 sm:pt-12"
+          style={{ maxWidth: MEASURES[measure] }}
+        >
+          <div
+            className="whitespace-pre-line text-pretty"
+            style={{ fontSize: fontPx, lineHeight: lh }}
+          >
+            {renderSegments()}
+          </div>
+
+          {isBlockMode && (
+            <div className="mt-12 flex items-center justify-between gap-3 border-t border-black/10 pt-4 dark:border-white/10">
+              <span className="whitespace-nowrap text-xs tabular-nums opacity-60">
+                {safeIndex + 1} / {blocks.length}
+              </span>
+              <Button size="sm" onClick={goNext}>
+                {isLastBlock ? <RotateCcw aria-hidden /> : <Check aria-hidden />}
+                {isLastBlock ? "Volver al inicio" : "Siguiente párrafo"}
+                {!isLastBlock && <ArrowRight aria-hidden />}
+              </Button>
+            </div>
+          )}
+        </article>
+
+        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3 pr-16 sm:pr-3">
+          <div className="pointer-events-auto relative flex items-center gap-1 rounded-lg border border-black/10 bg-background/95 p-1 shadow-md backdrop-blur dark:border-white/10">
+            {libroSettings && renderLibroSettings()}
+            {renderSpeed(true)}
             <button
               type="button"
               onClick={() => setLibroSettings((v) => !v)}
               aria-expanded={libroSettings}
               aria-label="Ajustes de lectura"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
+              className="inline-flex h-9 min-w-9 items-center justify-center rounded px-2 text-sm font-semibold text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
             >
               Aa
-            </button>
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              aria-label="Pantalla completa"
-              title="Pantalla completa"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-foreground/70 hover:bg-black/5 dark:hover:bg-white/10"
-            >
-              <Maximize2 className="h-4 w-4" aria-hidden />
             </button>
           </div>
         </div>
@@ -1584,32 +1587,33 @@ export function ReadingView({
     );
   }
 
-  /*
-   * Envoltorio propio: evita que utilidades de espaciado de la página
-   * (space-y-*) inyecten márgenes en el overlay fijo.
-   */
+  /** Selector de modo de lectura: párrafos o texto completo. */
+  function renderReadMode() {
+    const options: { id: ReadMode; label: string }[] = [
+      { id: "bloques", label: "Párrafos" },
+      { id: "completo", label: "Completo" },
+    ];
+    return (
+      <div role="group" aria-label="Forma de leer" className="inline-flex items-center rounded-md border border-black/10 p-0.5 text-xs font-medium dark:border-white/10">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            onClick={() => setMode(o.id)}
+            aria-pressed={mode === o.id}
+            className={cn(
+              "rounded px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              mode === o.id ? "bg-primary text-primary-foreground" : "opacity-70 hover:opacity-100"
+            )}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
   if (isLibro) return renderLibro();
 
-  return (
-    <div className="w-full">
-      {immersive ? (
-        <div
-          className="fixed inset-0 z-50 animate-fade-in bg-background"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Lectura en pantalla completa"
-        >
-          <div className="mx-auto flex h-dvh w-full max-w-3xl flex-col px-3 pb-3 pt-3 sm:px-6 sm:pt-8">
-            {renderCard("min-h-0 flex-1")}
-          </div>
-        </div>
-      ) : (
-        renderCard(
-          isLibro
-            ? "min-h-[calc(100dvh-8rem)]"
-            : "min-h-[calc(100dvh-13rem)] sm:min-h-[calc(100dvh-14rem)]"
-        )
-      )}
-    </div>
-  );
+  return <div className="w-full">{renderCard("")}</div>;
 }

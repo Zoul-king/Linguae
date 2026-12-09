@@ -117,6 +117,26 @@
   }
 }
 
+/* Lectura sin distracciones: sin encabezado ni pie, y el texto a todo el ancho. */
+body.modo-lectura header,
+body.modo-lectura footer {
+  display: none;
+}
+body.modo-lectura main {
+  padding: 0;
+  max-width: none;
+}
+
+/* Pantalla completa de respaldo (iPhone): oculta encabezado y pie. */
+body.modo-inmersivo header,
+body.modo-inmersivo footer {
+  display: none;
+}
+body.modo-inmersivo main {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
 /* Respeta la preferencia del sistema de reducir el movimiento. */
 @media (prefers-reduced-motion: reduce) {
   *,
