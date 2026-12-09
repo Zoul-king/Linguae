@@ -6,6 +6,7 @@ import {
   Check,
   Eye,
   EyeOff,
+  Hand,
   Maximize2,
   Minimize2,
   Pause,
@@ -18,13 +19,7 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { dictionary, type Keyword } from "@/lib/content";
 import { db } from "@/lib/db";
@@ -117,6 +112,30 @@ interface ReadingViewProps {
   /** Modo texto propio: todas las palabras son cliqueables y se consulta el diccionario local. */
   useDictionary?: boolean;
   badges?: string[];
+}
+
+/** Botón redondo para escuchar la palabra seleccionada. */
+function HearWordButton({
+  word,
+  onClick,
+  disabled,
+}: {
+  word: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={`Escuchar la palabra ${word}`}
+      title="Escuchar"
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-input bg-background text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+    >
+      <Volume2 className="h-4 w-4" aria-hidden />
+    </button>
+  );
 }
 
 export function ReadingView({
@@ -371,7 +390,136 @@ export function ReadingView({
     setProgress(max > 0 ? Math.min(1, el.scrollTop / max) : 0);
   }
 
-  function renderCard(heightClass: string) {
+  /**
+   * Panel con la palabra seleccionada (o una pista si aún no se elige nada).
+   * En pantallas anchas vive en una columna lateral propia.
+   */
+  function renderWordPanel({ side }: { side: boolean }) {
+    return (
+      <div
+        ref={panelRef}
+        role="region"
+        aria-live="polite"
+        className={cn(
+          side
+            ? "scroll-fina border-t px-5 pb-24 pt-4 sm:px-6 xl:min-h-0 xl:w-80 xl:shrink-0 xl:overflow-y-auto xl:border-l xl:border-t-0 xl:px-6 xl:pb-6"
+            : "border-t px-5 pb-5 pt-4 sm:px-6"
+        )}
+      >
+        {selected ? (
+          <Card className="animate-fade-in-up border-l-2 border-l-primary bg-muted/30">
+            <CardContent className="space-y-3 p-5">
+              {selected.missing ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-xl font-bold">{selected.word}</h4>
+                    <HearWordButton
+                      word={selected.word}
+                      onClick={hearWord}
+                      disabled={!hasSpeech}
+                    />
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    «{selected.word}» no está en el catálogo local. Prueba
+                    con otra palabra.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-xl font-bold">{selected.word}</h4>
+                    <HearWordButton
+                      word={selected.word}
+                      onClick={hearWord}
+                      disabled={!hasSpeech}
+                    />
+                    {selected.synonym && (
+                      <Badge variant="secondary" className="font-normal">
+                        ≈ {selected.synonym}
+                      </Badge>
+                    )}
+                  </div>
+                  {selected.definition && (
+                    <p className="text-sm">
+                      <span className="text-muted-foreground">
+                        Definición (en inglés):{" "}
+                      </span>
+                      {selected.definition}
+                    </p>
+                  )}
+                  {selected.translation && (
+                    <p>
+                      <span className="text-sm text-muted-foreground">
+                        Oración traducida:{" "}
+                      </span>
+                      <span className="italic">
+                        {renderTranslation(selected.translation, selected.word)}
+                      </span>
+                    </p>
+                  )}
+                  {selected.sentence && (
+                    <p className="text-sm italic text-muted-foreground">
+                      Oración de origen: “{selected.sentence}”
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {selected.spanish && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-full"
+                        onClick={() => setShowSpanish((v) => !v)}
+                      >
+                        {showSpanish ? (
+                          <EyeOff aria-hidden />
+                        ) : (
+                          <Eye aria-hidden />
+                        )}
+                        {showSpanish ? "Ocultar en español" : "Ver en español"}
+                      </Button>
+                    )}
+                    {saved === selected.word ? (
+                      <Button size="sm" variant="secondary" className="rounded-full" disabled>
+                        <Check aria-hidden />
+                        Guardada
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        className="rounded-full"
+                        onClick={() => saveWord(selected)}
+                      >
+                        <BookmarkPlus aria-hidden />
+                        Guardar en mi lista
+                      </Button>
+                    )}
+                  </div>
+                  {showSpanish && selected.spanish && (
+                    <p className="text-sm">
+                      <span className="text-muted-foreground">
+                        En español:{" "}
+                      </span>
+                      {selected.spanish}
+                    </p>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+        ) : (
+          side && (
+            <p className="hidden items-start gap-2 text-sm leading-relaxed text-muted-foreground xl:flex">
+              <Hand className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(var(--rosa))]" aria-hidden />
+              Toca una palabra resaltada para ver su definición, sinónimo y
+              traducción, escucharla o guardarla en tu lista.
+            </p>
+          )
+        )}
+      </div>
+    );
+  }
+
+  function renderCard(heightClass: string, wide: boolean) {
     return (
       <Card
         className={cn(
@@ -394,7 +542,7 @@ export function ReadingView({
           />
         </div>
 
-        <CardHeader className="space-y-2.5 border-b px-5 py-4 sm:px-6">
+        <div className="space-y-2.5 border-b px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
             {badges.map((b, i) => (
               <Badge
@@ -405,9 +553,11 @@ export function ReadingView({
               </Badge>
             ))}
           </div>
-          <CardTitle className="text-xl sm:text-2xl">{title}</CardTitle>
+          <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+            {title}
+          </h2>
           {description ? (
-            <CardDescription>{description}</CardDescription>
+            <p className="text-sm text-muted-foreground">{description}</p>
           ) : null}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
@@ -419,7 +569,7 @@ export function ReadingView({
               {readingMinutes} min de lectura
             </span>
           </div>
-        </CardHeader>
+        </div>
 
         {/* Barra de audio: siempre visible mientras se lee */}
         <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5 sm:px-5">
@@ -449,7 +599,7 @@ export function ReadingView({
               Detener
             </Button>
           )}
-          <div className="flex min-w-44 flex-1 items-center gap-2 px-1 sm:min-w-56">
+          <div className="flex min-w-40 flex-1 items-center gap-2 px-1 sm:min-w-56">
             <span className="whitespace-nowrap text-sm text-muted-foreground">
               Velocidad
             </span>
@@ -497,140 +647,34 @@ export function ReadingView({
           </p>
         )}
 
-        {/* Panel de texto: ocupa la altura restante con scroll propio */}
+        {/* Panel de texto (y columna lateral en pantallas anchas) */}
         <CardContent className="flex min-h-0 flex-1 flex-col px-0 py-0">
           <div
-            ref={textScrollRef}
-            onScroll={handleTextScroll}
-            className="scroll-fina min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6"
+            className={cn(
+              "flex min-h-0 flex-1 flex-col",
+              wide && "xl:flex-row"
+            )}
           >
-            <p
-              className={cn(
-                "mx-auto max-w-[62ch] font-serif leading-loose transition-[font-size] duration-200",
-                fontScale === 0 && "text-base sm:text-[1.05rem]",
-                fontScale === 1 && "text-lg sm:text-xl",
-                fontScale === 2 && "text-xl sm:text-2xl"
-              )}
+            <div
+              ref={textScrollRef}
+              onScroll={handleTextScroll}
+              className="scroll-fina min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-6 xl:px-8"
             >
-              {renderedText}
-            </p>
-          </div>
-
-          {selected && (
-            <div ref={panelRef} role="region" aria-live="polite" className="px-5 pb-5 sm:px-6">
-              <Card className="animate-fade-in-up border-l-2 border-l-primary bg-muted/30">
-                <CardContent className="space-y-3 p-5">
-                  {selected.missing ? (
-                    <>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-xl font-bold">{selected.word}</h4>
-                        {hasSpeech && (
-                          <button
-                            type="button"
-                            onClick={hearWord}
-                            aria-label={`Escuchar la palabra ${selected.word}`}
-                            title="Escuchar"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-input bg-background text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <Volume2 className="h-4 w-4" aria-hidden />
-                          </button>
-                        )}
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        «{selected.word}» no está en el catálogo local. Prueba
-                        con otra palabra.
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-xl font-bold">{selected.word}</h4>
-                        {hasSpeech && (
-                          <button
-                            type="button"
-                            onClick={hearWord}
-                            aria-label={`Escuchar la palabra ${selected.word}`}
-                            title="Escuchar"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-input bg-background text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <Volume2 className="h-4 w-4" aria-hidden />
-                          </button>
-                        )}
-                        {selected.synonym && (
-                          <Badge variant="secondary" className="font-normal">
-                            ≈ {selected.synonym}
-                          </Badge>
-                        )}
-                      </div>
-                      {selected.definition && (
-                        <p className="text-sm">
-                          <span className="text-muted-foreground">
-                            Definición (en inglés):{" "}
-                          </span>
-                          {selected.definition}
-                        </p>
-                      )}
-                      {selected.translation && (
-                        <p>
-                          <span className="text-sm text-muted-foreground">
-                            Oración traducida:{" "}
-                          </span>
-                          <span className="italic">
-                            {renderTranslation(selected.translation, selected.word)}
-                          </span>
-                        </p>
-                      )}
-                      {selected.sentence && (
-                        <p className="text-sm italic text-muted-foreground">
-                          Oración de origen: “{selected.sentence}”
-                        </p>
-                      )}
-                      <div className="flex flex-wrap gap-2">
-                        {selected.spanish && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="rounded-full"
-                            onClick={() => setShowSpanish((v) => !v)}
-                          >
-                            {showSpanish ? (
-                              <EyeOff aria-hidden />
-                            ) : (
-                              <Eye aria-hidden />
-                            )}
-                            {showSpanish ? "Ocultar en español" : "Ver en español"}
-                          </Button>
-                        )}
-                        {saved === selected.word ? (
-                          <Button size="sm" variant="secondary" className="rounded-full" disabled>
-                            <Check aria-hidden />
-                            Guardada
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            className="rounded-full"
-                            onClick={() => saveWord(selected)}
-                          >
-                            <BookmarkPlus aria-hidden />
-                            Guardar en mi lista
-                          </Button>
-                        )}
-                      </div>
-                      {showSpanish && selected.spanish && (
-                        <p className="text-sm">
-                          <span className="text-muted-foreground">
-                            En español:{" "}
-                          </span>
-                          {selected.spanish}
-                        </p>
-                      )}
-                    </>
-                  )}
-                </CardContent>
-              </Card>
+              <p
+                className={cn(
+                  "mx-auto max-w-[62ch] font-serif leading-loose text-pretty transition-[font-size] duration-200",
+                  fontScale === 0 && "text-[1.05rem]",
+                  fontScale === 1 && "text-lg sm:text-xl",
+                  fontScale === 2 && "text-xl sm:text-2xl"
+                )}
+              >
+                {renderedText}
+              </p>
             </div>
-          )}
+            {wide
+              ? renderWordPanel({ side: true })
+              : selected && renderWordPanel({ side: false })}
+          </div>
         </CardContent>
       </Card>
     );
@@ -650,11 +694,11 @@ export function ReadingView({
           aria-label="Lectura en pantalla completa"
         >
           <div className="mx-auto flex h-dvh w-full max-w-3xl flex-col px-3 pb-24 pt-4 sm:px-6 sm:pt-8">
-            {renderCard("min-h-0 flex-1")}
+            {renderCard("min-h-0 flex-1", false)}
           </div>
         </div>
       ) : (
-        renderCard("min-h-[calc(100dvh-16rem)] sm:min-h-[calc(100dvh-15rem)]")
+        renderCard("min-h-[calc(100dvh-16rem)] sm:min-h-[calc(100dvh-15rem)]", true)
       )}
 
       {/* Píldora flotante de pantalla completa */}
