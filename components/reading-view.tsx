@@ -6,6 +6,8 @@ import {
   Check,
   Eye,
   EyeOff,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   Square,
@@ -142,14 +144,19 @@ export function ReadingView({
   const [paused, setPaused] = React.useState(false);
   const [rate, setRate] = React.useState(1);
   const [boundary, setBoundary] = React.useState<number | null>(null);
+  /** Modo pantalla completa: la lectura ocupa todo el dispositivo. */
+  const [immersive, setImmersive] = React.useState(false);
+  /** Progreso (0–1) del scroll del panel de texto. */
+  const [progress, setProgress] = React.useState(0);
   const panelRef = React.useRef<HTMLDivElement>(null);
+  const textScrollRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     setHasSpeech(speechSupported());
     return () => stopSpeech();
   }, []);
 
-  // Al cambiar de texto se reinicia la selección y la voz.
+  // Al cambiar de texto se reinicia la selección, la voz y el modo pantalla completa.
   React.useEffect(() => {
     setSelected(null);
     setShowSpanish(false);
@@ -157,6 +164,8 @@ export function ReadingView({
     setPlaying(false);
     setPaused(false);
     setBoundary(null);
+    setImmersive(false);
+    setProgress(0);
     stopSpeech();
   }, [text]);
 
@@ -169,6 +178,21 @@ export function ReadingView({
       });
     }
   }, [selected]);
+
+  // En pantalla completa: Escape sale y el fondo deja de hacer scroll.
+  React.useEffect(() => {
+    if (!immersive) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setImmersive(false);
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [immersive]);
 
   function handleStop() {
     stopSpeech();
@@ -270,7 +294,16 @@ export function ReadingView({
       ? -1
       : tokens.findIndex((t) => boundary >= t.start && boundary < t.end);
 
-  const renderedText = (() => {
+  // Durante la voz alta, la palabra leída se mantiene centrada en el panel.
+  React.useEffect(() => {
+    if (activeIndex < 0 || paused) return;
+    const el = textScrollRef.current?.querySelector<HTMLElement>(
+      '[data-active="true"]'
+    );
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [activeIndex, paused]);
+
+  const renderedText = React.useMemo(() => {
     const parts: React.ReactNode[] = [];
     let cursor = 0;
     tokens.forEach((t, i) => {
@@ -286,9 +319,10 @@ export function ReadingView({
             key={`w${i}`}
             type="button"
             onClick={() => handleWord(t)}
+            data-active={active || undefined}
             className={cn(
               "rounded-sm px-0.5 font-medium text-primary underline decoration-primary/40 decoration-dotted underline-offset-4 transition-colors hover:decoration-solid hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              active && "bg-[hsl(var(--highlight))] text-foreground"
+              active && "bg-[hsl(var(--highlight))] text-foreground decoration-solid"
             )}
           >
             {t.raw}
@@ -298,7 +332,11 @@ export function ReadingView({
         parts.push(
           <span
             key={`w${i}`}
-            className={cn(active && "rounded-sm bg-[hsl(var(--highlight))] px-0.5")}
+            data-active={active || undefined}
+            className={cn(
+              "rounded-sm px-0.5 transition-colors",
+              active && "bg-[hsl(var(--highlight))]"
+            )}
           >
             {t.raw}
           </span>
@@ -308,27 +346,56 @@ export function ReadingView({
     });
     parts.push(<React.Fragment key="end">{text.slice(cursor)}</React.Fragment>);
     return parts;
-  })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tokens, activeIndex]);
 
-  return (
-    <Card className="overflow-hidden">
-      <CardHeader className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {badges.map((b, i) => (
-            <Badge
-              key={b}
-              variant={i === 0 ? "default" : i === 1 ? "secondary" : "outline"}
-            >
-              {b}
-            </Badge>
-          ))}
+  function handleTextScroll() {
+    const el = textScrollRef.current;
+    if (!el) return;
+    const max = el.scrollHeight - el.clientHeight;
+    setProgress(max > 0 ? Math.min(1, el.scrollTop / max) : 0);
+  }
+
+  function renderCard(heightClass: string) {
+    return (
+      <Card
+        className={cn(
+          "animate-fade-in-up flex flex-col overflow-hidden",
+          heightClass
+        )}
+      >
+        {/* Barra de progreso de lectura */}
+        <div className="h-0.5 w-full shrink-0 bg-muted" aria-hidden>
+          <div
+            className="h-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--oro))] transition-[width] duration-150"
+            style={{ width: `${Math.round(progress * 100)}%` }}
+          />
         </div>
-        <CardTitle className="text-2xl">{title}</CardTitle>
-        {description ? <CardDescription>{description}</CardDescription> : null}
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-2.5">
-          <Button onClick={handlePlay} disabled={!hasSpeech}>
+
+        <CardHeader className="space-y-2.5 border-b px-5 py-4 sm:px-6">
+          <div className="flex flex-wrap items-center gap-2">
+            {badges.map((b, i) => (
+              <Badge
+                key={b}
+                variant={i === 0 ? "default" : i === 1 ? "secondary" : "outline"}
+              >
+                {b}
+              </Badge>
+            ))}
+          </div>
+          <CardTitle className="text-xl sm:text-2xl">{title}</CardTitle>
+          {description ? (
+            <CardDescription>{description}</CardDescription>
+          ) : null}
+        </CardHeader>
+
+        {/* Barra de audio: siempre visible mientras se lee */}
+        <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5 sm:px-5">
+          <Button
+            onClick={handlePlay}
+            disabled={!hasSpeech}
+            className="rounded-full"
+          >
             {playing ? (
               paused ? (
                 <Play aria-hidden />
@@ -341,12 +408,16 @@ export function ReadingView({
             {playing ? (paused ? "Reanudar" : "Pausar") : "Escuchar"}
           </Button>
           {playing && (
-            <Button variant="outline" onClick={handleStop}>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={handleStop}
+            >
               <Square aria-hidden />
               Detener
             </Button>
           )}
-          <div className="flex min-w-56 flex-1 items-center gap-2 px-1">
+          <div className="flex min-w-44 flex-1 items-center gap-2 px-1 sm:min-w-56">
             <span className="whitespace-nowrap text-sm text-muted-foreground">
               Velocidad
             </span>
@@ -364,107 +435,163 @@ export function ReadingView({
           </div>
         </div>
         {!hasSpeech && (
-          <p className="text-sm text-destructive">
+          <p className="border-b bg-muted/20 px-5 py-2 text-sm text-destructive">
             Tu navegador no soporta lectura en voz alta (Web Speech API).
           </p>
         )}
 
-        <p className="font-serif text-[1.1rem] leading-loose sm:text-lg">
-          {renderedText}
-        </p>
-
-        {selected && (
-          <div ref={panelRef} role="region" aria-live="polite">
-            <Card className="border-l-4 border-l-primary bg-muted/40">
-              <CardContent className="space-y-3 pt-6">
-              {selected.missing ? (
-                <>
-                  <p className="font-semibold">
-                    «{selected.word}» no está en el catálogo local.
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    Esta versión de Linguae funciona sin conexión a internet:
-                    solo conocemos las palabras del catálogo incluido. Prueba con
-                    otra palabra o guarda palabras desde las lecturas del
-                    catálogo.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h4 className="text-xl font-bold">{selected.word}</h4>
-                    {selected.synonym && (
-                      <p className="text-sm">
-                        <span className="text-muted-foreground">Sinónimo: </span>
-                        {selected.synonym}
-                      </p>
-                    )}
-                  </div>
-                  {selected.definition && (
-                    <p className="text-sm">
-                      <span className="text-muted-foreground">
-                        Definición (en inglés):{" "}
-                      </span>
-                      {selected.definition}
-                    </p>
-                  )}
-                  {selected.translation && (
-                    <p>
-                      <span className="text-sm text-muted-foreground">
-                        Oración traducida:{" "}
-                      </span>
-                      <span className="italic">
-                        {renderTranslation(selected.translation, selected.word)}
-                      </span>
-                    </p>
-                  )}
-                  {selected.sentence && (
-                    <p className="text-sm italic text-muted-foreground">
-                      Oración de origen: “{selected.sentence}”
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    {selected.spanish && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setShowSpanish((v) => !v)}
-                      >
-                        {showSpanish ? (
-                          <EyeOff aria-hidden />
-                        ) : (
-                          <Eye aria-hidden />
-                        )}
-                        {showSpanish ? "Ocultar en español" : "Ver en español"}
-                      </Button>
-                    )}
-                    {saved === selected.word ? (
-                      <Button size="sm" variant="secondary" disabled>
-                        <Check aria-hidden />
-                        Guardada en mi lista
-                      </Button>
-                    ) : (
-                      <Button size="sm" onClick={() => saveWord(selected)}>
-                        <BookmarkPlus aria-hidden />
-                        Guardar en mi lista
-                      </Button>
-                    )}
-                  </div>
-                  {showSpanish && selected.spanish && (
-                    <p className="text-sm">
-                      <span className="text-muted-foreground">
-                        En español:{" "}
-                      </span>
-                      {selected.spanish}
-                    </p>
-                  )}
-                </>
-              )}
-            </CardContent>
-          </Card>
+        {/* Panel de texto: ocupa la altura restante con scroll propio */}
+        <CardContent className="flex min-h-0 flex-1 flex-col px-0 py-0">
+          <div
+            ref={textScrollRef}
+            onScroll={handleTextScroll}
+            className="scroll-fina min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6"
+          >
+            <p className="mx-auto max-w-[62ch] font-serif text-[1.05rem] leading-loose sm:text-lg">
+              {renderedText}
+            </p>
           </div>
+
+          {selected && (
+            <div ref={panelRef} role="region" aria-live="polite" className="px-5 pb-5 sm:px-6">
+              <Card className="animate-fade-in-up border-l-2 border-l-primary bg-muted/30">
+                <CardContent className="space-y-3 p-5">
+                  {selected.missing ? (
+                    <p className="text-sm text-muted-foreground">
+                      «{selected.word}» no está en el catálogo local. Prueba
+                      con otra palabra.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h4 className="text-xl font-bold">{selected.word}</h4>
+                        {selected.synonym && (
+                          <p className="text-sm text-muted-foreground">
+                            ≈ {selected.synonym}
+                          </p>
+                        )}
+                      </div>
+                      {selected.definition && (
+                        <p className="text-sm">
+                          <span className="text-muted-foreground">
+                            Definición (en inglés):{" "}
+                          </span>
+                          {selected.definition}
+                        </p>
+                      )}
+                      {selected.translation && (
+                        <p>
+                          <span className="text-sm text-muted-foreground">
+                            Oración traducida:{" "}
+                          </span>
+                          <span className="italic">
+                            {renderTranslation(selected.translation, selected.word)}
+                          </span>
+                        </p>
+                      )}
+                      {selected.sentence && (
+                        <p className="text-sm italic text-muted-foreground">
+                          Oración de origen: “{selected.sentence}”
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        {selected.spanish && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="rounded-full"
+                            onClick={() => setShowSpanish((v) => !v)}
+                          >
+                            {showSpanish ? (
+                              <EyeOff aria-hidden />
+                            ) : (
+                              <Eye aria-hidden />
+                            )}
+                            {showSpanish ? "Ocultar en español" : "Ver en español"}
+                          </Button>
+                        )}
+                        {saved === selected.word ? (
+                          <Button size="sm" variant="secondary" className="rounded-full" disabled>
+                            <Check aria-hidden />
+                            Guardada
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            className="rounded-full"
+                            onClick={() => saveWord(selected)}
+                          >
+                            <BookmarkPlus aria-hidden />
+                            Guardar en mi lista
+                          </Button>
+                        )}
+                      </div>
+                      {showSpanish && selected.spanish && (
+                        <p className="text-sm">
+                          <span className="text-muted-foreground">
+                            En español:{" "}
+                          </span>
+                          {selected.spanish}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  /*
+   * Envoltorio propio: evita que utilidades de espaciado de la página
+   * (space-y-*) inyecten márgenes en el overlay fijo y en la píldora.
+   */
+  return (
+    <div className="w-full">
+      {immersive ? (
+        <div
+          className="fixed inset-0 z-50 animate-fade-in bg-background"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Lectura en pantalla completa"
+        >
+          <div className="mx-auto flex h-dvh w-full max-w-3xl flex-col px-3 pb-24 pt-4 sm:px-6 sm:pt-8">
+            {renderCard("min-h-0 flex-1")}
+          </div>
+        </div>
+      ) : (
+        renderCard("min-h-[calc(100dvh-16rem)] sm:min-h-[calc(100dvh-15rem)]")
+      )}
+
+      {/* Píldora flotante de pantalla completa */}
+      <button
+        type="button"
+        onClick={() => setImmersive((v) => !v)}
+        aria-pressed={immersive}
+        title={
+          immersive
+            ? "Salir de pantalla completa (Esc)"
+            : "Leer en pantalla completa"
+        }
+        className="fixed bottom-5 right-4 z-[60] inline-flex h-11 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/25 transition-all duration-300 hover:scale-[1.03] hover:bg-primary/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:right-6"
+      >
+        {immersive ? (
+          <Minimize2 className="h-4 w-4" aria-hidden />
+        ) : (
+          <Maximize2 className="h-4 w-4" aria-hidden />
         )}
-      </CardContent>
-    </Card>
+        {immersive ? (
+          <>
+            <span className="sm:hidden">Salir</span>
+            <span className="hidden sm:inline">Salir de pantalla completa</span>
+          </>
+        ) : (
+          "Pantalla completa"
+        )}
+      </button>
+    </div>
   );
 }
