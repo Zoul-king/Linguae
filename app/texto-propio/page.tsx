@@ -14,8 +14,66 @@ import {
 } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 type Step = "entrada" | "vista-previa" | "lectura";
+
+const STEPS: { id: Step; label: string; number: number }[] = [
+  { id: "entrada", label: "Elegir texto", number: 1 },
+  { id: "vista-previa", label: "Vista previa", number: 2 },
+  { id: "lectura", label: "Leer y escuchar", number: 3 },
+];
+
+function StepIndicator({ current }: { current: Step }) {
+  const currentIndex = STEPS.findIndex((s) => s.id === current);
+  return (
+    <ol
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
+      aria-label="Pasos del proceso"
+    >
+      {STEPS.map((step, i) => {
+        const active = i === currentIndex;
+        const done = i < currentIndex;
+        return (
+          <React.Fragment key={step.id}>
+            {i > 0 && (
+              <span
+                className="h-px w-6 bg-border"
+                aria-hidden
+              />
+            )}
+            <li
+              className={cn(
+                "flex items-center gap-1.5 font-medium",
+                active
+                  ? "text-foreground"
+                  : done
+                    ? "text-muted-foreground"
+                    : "text-muted-foreground/60"
+              )}
+              aria-current={active ? "step" : undefined}
+            >
+              <span
+                className={cn(
+                  "flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold",
+                  active
+                    ? "bg-primary text-primary-foreground"
+                    : done
+                      ? "bg-secondary text-secondary-foreground"
+                      : "bg-muted text-muted-foreground"
+                )}
+                aria-hidden
+              >
+                {step.number}
+              </span>
+              {step.label}
+            </li>
+          </React.Fragment>
+        );
+      })}
+    </ol>
+  );
+}
 
 export default function TextoPropioPage() {
   const [step, setStep] = React.useState<Step>("entrada");
@@ -78,10 +136,12 @@ export default function TextoPropioPage() {
         </p>
       </section>
 
-      <Card className="border-amber-500/40 bg-amber-500/10">
+      <StepIndicator current={step} />
+
+      <Card className="border-[hsl(var(--oro))]/60 bg-[hsl(var(--oro))]/10">
         <CardContent className="flex gap-3 pt-6 text-sm">
           <AlertTriangle
-            className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
+            className="h-5 w-5 shrink-0 text-[hsl(var(--oro))]"
             aria-hidden
           />
           <p>
@@ -157,7 +217,7 @@ export default function TextoPropioPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-4 text-sm leading-relaxed">
+            <div className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-4 font-serif text-sm leading-relaxed">
               {text}
             </div>
             <div className="flex flex-wrap gap-3">
