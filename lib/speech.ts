@@ -2,13 +2,19 @@
  * Envoltura mínima sobre la Web Speech API.
  *
  * Notas importantes de compatibilidad:
- * - La voz en inglés de Estados Unidos se elige de las voces instaladas en
- *   el sistema del usuario. Las voces NO están disponibles de inmediato: en
+ * - La voz en inglés de Estados Unidos se elige de las voces instaladas en el
+ *   sistema del usuario. Las voces NO están disponibles de inmediato: en
  *   Chrome la primera llamada a getVoices() suele devolver una lista vacía y
  *   hay que esperar el evento `voiceschanged`. Si no se espera, el navegador
  *   lee con su voz predeterminada (en sistemas en español, una voz en
  *   español). Por eso aquí se cachean las voces y se esperan si hace falta
  *   antes de hablar.
+ * - La lectura se hace ORACIÓN POR ORACIÓN: cada oración es su propia
+ *   utterance dentro de la cola del sintetizador. Así el motor aplica la
+ *   entonación de frase completa (curva melódica de la oración) y respeta las
+ *   pausas entre oraciones, en lugar de leer un bloque largo plano, sin tono.
+ *   Además se evita el límite de duración de utterances de algunos
+ *   navegadores, que cortaba lecturas largas.
  * - El evento `onboundary` (usado para el resaltado palabra por palabra durante
  *   la lectura en voz alta) NO está disponible en todos los navegadores ni en
  *   todas las voces: Chrome lo dispara de forma fiable con voces locales,
@@ -137,6 +143,86 @@ function waitForVoices(maxWaitMs = 700): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* Lectura por oraciones                                               */
+/* ------------------------------------------------------------------ */
+
+/** Un trozo de texto listo para hablarse: una oración con su puntuación. */
+interface Chunk {
+  text: string;
+  /** Índice absoluto del primer carácter dentro del texto completo. */
+  start: number;
+}
+
+/**
+ * Longitud máxima de una oración antes de partirla por comas o espacios.
+ * Los fragmentos muy largos sin puntuación se leen planos; partiendo el
+ * texto el motor respira y la entonación mejora.
+ */
+const MAX_CHUNK = 220;
+
+const CLOSING = /["'”’)\]]/;
+const PAUSE = /[.!?\n]/;
+
+/**
+ * Divide el texto en oraciones (conservando la puntuación final, que es la
+ * que le da la entonación al motor). Cada trozo sabe en qué carácter del
+ * texto original empieza, para que el resaltado siga funcionando.
+ */
+function sentenceChunks(text: string, fromIndex: number): Chunk[] {
+  const out: Chunk[] = [];
+  const n = text.length;
+  let i = Math.max(0, Math.min(fromIndex, n));
+
+  while (i < n) {
+    let end = i;
+    let sentenceEnd = -1;
+
+    while (end < n) {
+      const ch = text[end];
+      if (ch === "." || ch === "!" || ch === "?") {
+        // La oración cierra tras la puntuación y las comillas de cierre.
+        sentenceEnd = end + 1;
+        while (sentenceEnd < n && CLOSING.test(text[sentenceEnd])) {
+          sentenceEnd++;
+        }
+        break;
+      }
+      if (ch === "\n") {
+        // Salto de línea: fin de párrafo, también pausa natural.
+        // El salto se incluye en el trozo para que el bucle siempre avance.
+        sentenceEnd = end + 1;
+        break;
+      }
+      end++;
+    }
+    if (sentenceEnd === -1) sentenceEnd = n;
+
+    // Tramo sin puntuación (una lista, un texto sin puntos…): partir por
+    // comas o espacios para no perder la entonación.
+    if (sentenceEnd - i > MAX_CHUNK) {
+      let cut = text.lastIndexOf(", ", sentenceEnd);
+      if (cut <= i) cut = text.lastIndexOf(" ", sentenceEnd);
+      if (cut > i + 40) sentenceEnd = cut + 1;
+    }
+
+    // Si solo queda separador (espacios/saltos), no se encola vacío.
+    if (/\S/.test(text.slice(i, sentenceEnd))) {
+      out.push({ text: text.slice(i, sentenceEnd), start: i });
+    }
+    i = sentenceEnd;
+  }
+
+  return out;
+}
+
+/*
+ * Sesión actual de lectura: aumenta cada vez que se empieza a hablar.
+ * Las callbacks de utterances canceladas (interrumpidas por un nuevo
+ * «Escuchar» o por Detener) comprueban la sesión y no hacen nada.
+ */
+let session = 0;
+
 export interface SpeakOptions {
   text: string;
   rate?: number;
@@ -156,10 +242,14 @@ export async function speak({
 }: SpeakOptions): Promise<void> {
   if (!speechSupported()) return;
   const synth = window.speechSynthesis;
+  session++;
+  const mySession = session;
   synth.cancel();
 
   // Esperar (hasta el tope) a que haya voces: garantiza acento de EE. UU.
   const voices = await waitForVoices();
+  // Si mientras esperábamos empezó otra lectura, esta ya no importa.
+  if (mySession !== session) return;
   let voice: SpeechSynthesisVoice | null = null;
   let bestScore = -1;
   for (const v of voices) {
@@ -170,23 +260,42 @@ export async function speak({
     }
   }
 
-  const utterance = new SpeechSynthesisUtterance(text.slice(fromIndex));
-  // El idioma se fija SIEMPRE en en-US: incluso sin voz disponible, algunos
-  // navegadores eligen una voz en-US por el idioma de la utterance.
-  utterance.lang = "en-US";
-  if (voice) {
-    utterance.voice = voice;
+  const chunks = sentenceChunks(text, fromIndex);
+  if (chunks.length === 0) {
+    onEnd?.();
+    return;
   }
-  utterance.rate = rate;
 
-  utterance.onboundary = (event) => {
-    // charIndex es relativo al texto de la utterance; se convierte a absoluto.
-    onBoundary?.(fromIndex + event.charIndex);
+  let finished = false;
+  const finish = () => {
+    if (finished || mySession !== session) return;
+    finished = true;
+    onEnd?.();
   };
-  utterance.onend = () => onEnd?.();
-  utterance.onerror = () => onEnd?.();
 
-  synth.speak(utterance);
+  chunks.forEach((chunk, idx) => {
+    const utterance = new SpeechSynthesisUtterance(chunk.text);
+    // El idioma se fija SIEMPRE en en-US: incluso sin voz disponible, algunos
+    // navegadores eligen una voz en-US por el idioma de la utterance.
+    utterance.lang = "en-US";
+    if (voice) {
+      utterance.voice = voice;
+    }
+    utterance.rate = rate;
+
+    const offset = chunk.start;
+    // charIndex es relativo a la oración; se convierte a absoluto.
+    utterance.onboundary = (event) => {
+      if (mySession !== session) return;
+      onBoundary?.(offset + event.charIndex);
+    };
+    // onEnd/onerror al final de la ÚLTIMA oración termina la lectura.
+    if (idx === chunks.length - 1) {
+      utterance.onend = finish;
+      utterance.onerror = finish;
+    }
+    synth.speak(utterance);
+  });
 }
 
 export function pauseSpeech(): void {

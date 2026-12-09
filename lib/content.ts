@@ -45,8 +45,16 @@ export const readings: Reading[] = (
   readingsData as unknown as ReadingsFile
 ).readings;
 
-export const dictionary: Record<string, DictEntry> =
-  dictionaryData as unknown as Record<string, DictEntry>;
+/*
+ * El archivo del diccionario guarda documentación en claves que empiezan
+ * por «$» (p. ej. $comentario). Esas claves no son palabras y se filtran
+ * para que nunca aparezcan como resultados de búsqueda.
+ */
+export const dictionary: Record<string, DictEntry> = Object.fromEntries(
+  Object.entries(
+    dictionaryData as unknown as Record<string, DictEntry>
+  ).filter(([key]) => !key.startsWith("$"))
+);
 
 export const LEVELS: Level[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
 export const CATEGORIES: Category[] = ["gramatica", "vocabulario"];
