@@ -89,7 +89,7 @@ export default function HomePage() {
 
   return (
     <div className="space-y-8">
-      <section className="space-y-3">
+      <section className="animate-fade-in-up space-y-3">
         <div
           className="h-1.5 w-24 rounded-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--oro))]"
           aria-hidden
@@ -98,14 +98,13 @@ export default function HomePage() {
           Elige tu lectura en inglés
         </h1>
         <p className="max-w-2xl text-muted-foreground">
-          Combina tu nivel, el tipo de práctica, el tema y el tiempo verbal. Toca
-          las palabras resaltadas para ver su sinónimo, definición y traducción, y
-          guárdalas en tu{" "}
+          Combina nivel, tipo de práctica, tema y tiempo verbal. Toca las
+          palabras resaltadas y guárdalas en tu{" "}
           <Link
             href="/lista"
-            className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
+            className="font-medium text-primary underline underline-offset-4 transition-opacity hover:opacity-80"
           >
-            lista personal
+            lista
           </Link>
           .
         </p>
@@ -139,8 +138,8 @@ export default function HomePage() {
             </div>
           </div>
           <CardDescription>
-            {readings.length} lecturas precargadas · solo se ofrecen
-            combinaciones que existen · todo funciona sin conexión a internet
+            {readings.length} lecturas · solo combinaciones que existen ·
+            funciona sin conexión
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -166,10 +165,10 @@ export default function HomePage() {
                   onClick={() => setLevel(l)}
                   aria-pressed={level === l}
                   className={cn(
-                    "h-10 min-w-12 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                    "h-10 min-w-12 rounded-full border px-3 text-sm font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                     level === l
                       ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                      : "border-input bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                      : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
                   )}
                 >
                   {l}
@@ -275,28 +274,23 @@ export default function HomePage() {
           ]}
         />
       ) : allSelected ? (
-        <Card className="border-dashed">
+        <Card className="animate-fade-in border-dashed">
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
             <SearchX className="h-10 w-10 text-muted-foreground" aria-hidden />
             <p className="font-medium">
-              Todavía no hay una lectura para esa combinación.
+              Aún no hay una lectura para esa combinación.
             </p>
             <p className="max-w-md text-sm text-muted-foreground">
-              El catálogo empieza con pocas lecturas y crece poco a poco. Prueba
-              con otro tema o tiempo verbal para este nivel.
+              Prueba con otro tema o tiempo verbal.
             </p>
           </CardContent>
         </Card>
       ) : (
-        <Card className="border-dashed">
+        <Card className="animate-fade-in border-dashed">
           <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
             <BookOpenText className="h-10 w-10 text-muted-foreground" aria-hidden />
             <p className="font-medium">
-              Selecciona nivel, tipo, tema y tiempo verbal para empezar.
-            </p>
-            <p className="max-w-md text-sm text-muted-foreground">
-              Sugerencia: si es tu primera vez, prueba A1 · Gramática · Vida
-              diaria · Presente simple.
+              Selecciona nivel, tipo, tema y tiempo verbal.
             </p>
             <div className="flex flex-wrap justify-center gap-2 pt-1">
               <Button
@@ -308,7 +302,7 @@ export default function HomePage() {
                 }}
               >
                 <Sparkles aria-hidden />
-                Empezar con una lectura fácil (A1)
+                Empezar con una fácil (A1)
               </Button>
               <Button variant="outline" onClick={surpriseMe}>
                 <Shuffle aria-hidden />
