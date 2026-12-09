@@ -2,52 +2,67 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Paleta mexicana de Linguae.
+ *
+ * - Obsidiana: negro cálido de vidrio volcánico (texto en modo claro, fondo en modo oscuro).
+ * - Rojo mexicano (grana cochinilla): color principal de acciones y enlaces.
+ * - Cempasúchil: resaltado de la palabra que se lee en voz alta.
+ * - Azul maya, rosa mexicano y dorado de maíz: acentos decorativos.
+ * - Papel crema: fondo del modo claro, como papel amate.
+ */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
+    --background: 40 44% 96%; /* papel crema */
+    --foreground: 26 14% 10%; /* negro obsidiana */
+    --card: 45 57% 99%;
+    --card-foreground: 26 14% 10%;
+    --popover: 45 57% 99%;
+    --popover-foreground: 26 14% 10%;
+    --primary: 355 71% 42%; /* rojo mexicano */
+    --primary-foreground: 40 60% 98%;
+    --secondary: 38 34% 90%; /* arena */
+    --secondary-foreground: 26 14% 14%;
+    --muted: 40 30% 92%;
+    --muted-foreground: 28 9% 40%;
+    --accent: 38 92% 87%; /* cempasúchil suave */
+    --accent-foreground: 26 14% 12%;
+    --destructive: 0 65% 40%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 10% 3.9%;
-    --radius: 0.5rem;
-    --highlight: 48 96% 89%;
+    --border: 37 25% 85%;
+    --input: 37 25% 82%;
+    --ring: 355 71% 42%;
+    --radius: 0.625rem;
+    --highlight: 38 96% 58%; /* cempasúchil */
+    --oro: 40 90% 50%; /* dorado de maíz */
+    --maya: 203 65% 42%; /* azul maya */
+    --rosa: 331 87% 48%; /* rosa mexicano */
   }
 
   .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
+    --background: 30 12% 8%; /* obsidiana profunda */
+    --foreground: 42 35% 92%; /* blanco hueso */
+    --card: 30 11% 11%;
+    --card-foreground: 42 35% 92%;
+    --popover: 30 11% 11%;
+    --popover-foreground: 42 35% 92%;
+    --primary: 355 74% 56%; /* rojo mexicano, más luminoso */
+    --primary-foreground: 40 60% 98%;
+    --secondary: 30 9% 17%;
+    --secondary-foreground: 42 30% 90%;
+    --muted: 30 9% 16%;
+    --muted-foreground: 38 12% 66%;
+    --accent: 30 9% 18%;
+    --accent-foreground: 42 35% 92%;
+    --destructive: 0 60% 52%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
-    --highlight: 48 80% 30%;
+    --border: 30 9% 18%;
+    --input: 30 9% 20%;
+    --ring: 355 74% 56%;
+    --highlight: 38 92% 45%; /* cempasúchil oscuro */
+    --oro: 40 85% 58%;
+    --maya: 203 60% 55%;
+    --rosa: 331 80% 60%;
   }
 }
 
@@ -55,7 +70,13 @@
   * {
     @apply border-border;
   }
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     @apply bg-background text-foreground;
+  }
+  ::selection {
+    background-color: hsl(var(--primary) / 0.25);
   }
 }

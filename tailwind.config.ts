@@ -42,6 +42,27 @@ const config: Config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        /* Acentos de la paleta mexicana */
+        oro: "hsl(var(--oro))",
+        maya: "hsl(var(--maya))",
+        rosa: "hsl(var(--rosa))",
+      },
+      fontFamily: {
+        sans: [
+          "system-ui",
+          "-apple-system",
+          "Segoe UI",
+          "Roboto",
+          "Helvetica Neue",
+          "Arial",
+          "sans-serif",
+        ],
+        serif: [
+          "Georgia",
+          "Cambria",
+          "Times New Roman",
+          "serif",
+        ],
       },
       borderRadius: {
         lg: "var(--radius)",
