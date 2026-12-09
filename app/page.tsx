@@ -102,6 +102,16 @@ function normalize(s: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
+/**
+ * Acorta una opción quitando el nombre del grupo cuando va como prefijo
+ * («Presente simple» → «simple»), para que quepa en los botones en línea.
+ * El valor que se guarda sigue siendo la etiqueta completa.
+ */
+function shortLabel(groupLabel: string, label: string): string {
+  const prefix = `${groupLabel} `;
+  return label.startsWith(prefix) ? label.slice(prefix.length) : label;
+}
+
 interface Selection {
   level: Level;
   category: Category;
@@ -188,14 +198,22 @@ function StepChip({ n, children }: { n: number; children: React.ReactNode }) {
 }
 
 /**
- * Selector de temas: buscador + catálogo plegable por grupos.
+ * Selector de temas: buscador + catálogo por grupos.
  *
- * Cada grupo es una fila plegable: su título (p. ej. «Presente») es un botón
- * con animación —el chevron gira y el contenido se despliega— y al abrirse
- * sus opciones quedan alineadas bajo el título. Al elegir una opción, todo
- * lo demás se pliega: solo queda abierto el grupo elegido, con la selección
- * visible en su cabecera. Mientras se busca, los grupos que coinciden se
- * muestran abiertos de golpe.
+ * Hay dos formas de grupo:
+ *
+ * - Tiempos verbales (Presente, Pasado, Futuro): un solo botón compuesto;
+ *   el título queda a la izquierda y, como si fueran parte del mismo botón,
+ *   sus opciones en línea a la derecha («Presente  simple  continuo …»).
+ *   Mientras no haya elección se ven las opciones; al elegir una, la fila se
+ *   resume a «Presente: simple» para ahorrar espacio. Pulsarla de nuevo
+ *   vuelve a mostrar todas las opciones.
+ * - El resto de grupos: filas plegables clásicas (título con chevron y
+ *   opciones desplegadas debajo).
+ *
+ * Al elegir una opción, todo lo demás se minimiza: solo queda visible la
+ * selección en la fila del grupo elegido. Mientras se busca, los grupos
+ * que coinciden se muestran abiertos de golpe.
  */
 function TopicPicker({
   groups,
@@ -244,11 +262,13 @@ function TopicPicker({
     );
   }
 
-  /* Al elegir una opción, el resto de grupos se pliega y se oculta; solo
-   * queda abierto el grupo de la opción elegida, con ella resaltada. */
-  function pickItem(groupId: string, label: string) {
+  /* Al elegir una opción, todos los grupos se pliegan: la selección queda
+   * visible en la propia fila del grupo elegido («Presente: simple» en los
+   * tiempos verbales, la marca en la cabecera del resto) y el demás
+   * contenido queda minimizado. */
+  function pickItem(label: string) {
     onChange(label);
-    setOpenIds([groupId]);
+    setOpenIds([]);
   }
 
   return (
@@ -292,26 +312,115 @@ function TopicPicker({
                     {block.section}
                   </p>
                 )}
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   {block.groups.map((g) => {
-                    const isOpen = searching || openIds.includes(g.id);
+                    const isTense = Boolean(g.section);
                     const selected = g.items.find((i) => i.label === value);
+                    const isOpen = openIds.includes(g.id);
+
+                    /* Tiempos verbales: botón compuesto, con las opciones
+                     * en línea junto al título. Expandido mientras no haya
+                     * elección (o si se busca o el usuario lo abre). */
+                    const inlineOpen =
+                      isTense &&
+                      (searching ||
+                        isOpen ||
+                        (!value && openIds.length === 0));
+
+                    /* Fila resumida del tiempo verbal elegido: «Presente:
+                     * simple». Pulsarla vuelve a mostrar todas las opciones. */
+                    if (isTense && selected && !inlineOpen) {
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => toggleGroup(g.id)}
+                          aria-expanded={isOpen}
+                          className="animate-scale-in flex w-full items-center gap-2 rounded-lg border border-primary/50 bg-primary/5 px-3 py-2 text-left shadow-sm transition-all duration-200 hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                        >
+                          <Check
+                            className="h-4 w-4 shrink-0 text-primary"
+                            aria-hidden
+                          />
+                          <span className="min-w-0 truncate text-sm">
+                            <span className="font-semibold text-foreground">
+                              {g.label}:
+                            </span>{" "}
+                            <span className="font-medium text-primary">
+                              {shortLabel(g.label, selected.label)}
+                            </span>
+                          </span>
+                          <ChevronDown
+                            className={cn(
+                              "ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out",
+                              isOpen && "rotate-180"
+                            )}
+                            aria-hidden
+                          />
+                        </button>
+                      );
+                    }
+
+                    /* Botón compuesto: título a la izquierda y las opciones
+                     * en línea a la derecha, como partes del mismo botón. */
+                    if (inlineOpen) {
+                      return (
+                        <div
+                          key={g.id}
+                          className="animate-fade-in rounded-lg border bg-background/50 transition-colors duration-300 hover:border-primary/40"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2">
+                            <span className="mr-1 text-sm font-semibold text-foreground/90">
+                              {g.label}
+                            </span>
+                            {g.items.map((item) => {
+                              const active = value === item.label;
+                              return (
+                                <button
+                                  key={item.label}
+                                  type="button"
+                                  onClick={() => pickItem(item.label)}
+                                  aria-pressed={active}
+                                  aria-label={item.label}
+                                  title={`${item.label} · ${item.hint}`}
+                                  className={cn(
+                                    "rounded-full border px-2.5 py-1 text-[13px] leading-tight transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                                    active
+                                      ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                                      : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
+                                  )}
+                                >
+                                  {shortLabel(g.label, item.label)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    /* El resto de grupos (y los tiempos verbales
+                     * minimizados): fila plegable clásica. Los tiempos
+                     * verbales despliegan su botón compuesto, no el panel. */
                     return (
                       <div
                         key={g.id}
-                        className={cn("rounded-md", selected && "bg-primary/5")}
+                        className={cn(
+                          "rounded-md",
+                          selected && !isTense && "bg-primary/5"
+                        )}
                       >
                         {/* Título del grupo: botón plegable con animación */}
                         <button
                           type="button"
                           onClick={() => toggleGroup(g.id)}
-                          aria-expanded={isOpen}
+                          aria-expanded={searching || isOpen}
                           className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors duration-200 hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-2.5"
                         >
                           <ChevronDown
                             className={cn(
                               "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out",
-                              isOpen && "rotate-180"
+                              (searching || isOpen) && "rotate-180"
                             )}
                             aria-hidden
                           />
@@ -332,40 +441,44 @@ function TopicPicker({
                             </span>
                           )}
                         </button>
-                        {/* Contenido plegable: opciones del grupo */}
-                        <div
-                          className={cn(
-                            "grid transition-all duration-300 ease-out",
-                            isOpen
-                              ? "grid-rows-[1fr] opacity-100"
-                              : "invisible grid-rows-[0fr] opacity-0"
-                          )}
-                        >
-                          <div className="overflow-hidden">
-                            <div className="flex flex-wrap gap-1.5 px-2 pb-2.5 sm:pl-9 sm:pr-2.5">
-                              {g.items.map((item) => {
-                                const active = value === item.label;
-                                return (
-                                  <button
-                                    key={item.label}
-                                    type="button"
-                                    onClick={() => pickItem(g.id, item.label)}
-                                    aria-pressed={active}
-                                    title={item.hint}
-                                    className={cn(
-                                      "rounded-full border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                                      active
-                                        ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                                        : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
-                                    )}
-                                  >
-                                    {item.label}
-                                  </button>
-                                );
-                              })}
+                        {/* Contenido plegable: opciones del grupo.
+                         * En los tiempos verbales no aplica: despliegan su
+                         * botón compuesto en lugar de este panel. */}
+                        {!isTense && (
+                          <div
+                            className={cn(
+                              "grid transition-all duration-300 ease-out",
+                              searching || isOpen
+                                ? "grid-rows-[1fr] opacity-100"
+                                : "invisible grid-rows-[0fr] opacity-0"
+                            )}
+                          >
+                            <div className="overflow-hidden">
+                              <div className="flex flex-wrap gap-1.5 px-2 pb-2.5 sm:pl-9 sm:pr-2.5">
+                                {g.items.map((item) => {
+                                  const active = value === item.label;
+                                  return (
+                                    <button
+                                      key={item.label}
+                                      type="button"
+                                      onClick={() => pickItem(item.label)}
+                                      aria-pressed={active}
+                                      title={item.hint}
+                                      className={cn(
+                                        "rounded-full border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                                        active
+                                          ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                                          : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
+                                      )}
+                                    >
+                                      {item.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     );
                   })}
@@ -463,7 +576,7 @@ function PromptPanel({ sel }: { sel: Omit<Selection, "level" | "category"> & {
   const format = FORMATS.find((f) => f.id === sel.format)!;
 
   return (
-    <Card className="animate-fade-in-up lg:sticky lg:top-20">
+    <Card className="animate-fade-in-up min-w-0 lg:sticky lg:top-6">
       <CardHeader className="pb-4">
         <CardTitle className="text-lg">Tu combinación</CardTitle>
         <CardDescription>
@@ -681,7 +794,7 @@ export default function HomePage() {
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <Card className="animate-fade-in-up">
+        <Card className="animate-fade-in-up min-w-0">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>Armar mi lectura</CardTitle>
