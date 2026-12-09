@@ -73,7 +73,7 @@ Escribir el contenido es el trabajo principal. Esta versión arranca con pocas l
     {
       "word": "kitchen",
       "synonym": "cooking room",
-      "definition": "The room in a house where people cook food.
+      "definition": "The room in a house where people cook food.",
       "translation": "Ana prepara el desayuno en la kitchen cada mañana.",
       "spanish": "cocina"
     }
