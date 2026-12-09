@@ -16,6 +16,20 @@ Lecturas guiadas en inglés por nivel CEFR (A1–C2), con diccionario local, lis
 
 Supabase no hace falta en esta versión: el contenido es fijo y la lista personal vive en el navegador. Se añadirá cuando llegue el login.
 
+## Diseño
+
+La interfaz usa una **paleta de colores mexicana**, definida como variables CSS en `app/globals.css` y expuesta en `tailwind.config.ts`:
+
+- **Negro obsidiana** — texto en modo claro y fondo en modo oscuro.
+- **Rojo mexicano** (grana cochinilla) — color principal: botones, enlaces y estados activos.
+- **Cempasúchil** — resaltado de la palabra que se lee en voz alta.
+- **Azul maya, rosa mexicano y dorado de maíz** — acentos decorativos (franja del encabezado, avisos).
+- **Papel crema** — fondo del modo claro.
+
+El modo claro y el oscuro comparten la misma paleta; el cambio vive en `components/theme-provider.tsx` y se guarda en `localStorage`.
+
+Los componentes base (`button`, `card`, `input`, `select`, etc.) siguen el estilo de shadcn/ui pero usan elementos nativos, sin Radix UI.
+
 ## Requisitos funcionales (v0.0.1)
 
 - [x] Menú con niveles CEFR (A1 a C2), gramática/vocabulario, tema de lectura y tiempo verbal. Las opciones disponibles se derivan del contenido real: solo se ofrecen combinaciones que existen.
@@ -59,7 +73,7 @@ Escribir el contenido es el trabajo principal. Esta versión arranca con pocas l
     {
       "word": "kitchen",
       "synonym": "cooking room",
-      "definition": "The room in a house where people cook food.",
+      "definition": "The room in a house where people cook food.
       "translation": "Ana prepara el desayuno en la kitchen cada mañana.",
       "spanish": "cocina"
     }
