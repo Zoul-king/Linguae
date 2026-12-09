@@ -2,9 +2,18 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, FileText, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  BookMarked,
+  FileText,
+  Sparkles,
+  Tags,
+  Timer,
+  Type,
+} from "lucide-react";
 
 import { ReadingView } from "@/components/reading-view";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -15,7 +24,16 @@ import {
 } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { analyzeText } from "@/lib/analyze";
+import { GRAMMAR_GROUPS, VOCAB_GROUPS } from "@/lib/topics";
 import { cn } from "@/lib/utils";
+
+/* Totales del catálogo, para poner los hallazgos en contexto. */
+const GRAMMAR_TOTAL = GRAMMAR_GROUPS.reduce(
+  (n, g) => n + g.items.length,
+  0
+);
+const VOCAB_TOTAL = VOCAB_GROUPS.reduce((n, g) => n + g.items.length, 0);
 
 type Step = "entrada" | "vista-previa" | "lectura";
 
@@ -79,12 +97,293 @@ function StepIndicator({ current }: { current: Step }) {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Análisis del texto                                                  */
+/* ------------------------------------------------------------------ */
+
+/** Métricas del texto: palabras, oraciones, variedad y tiempo de lectura. */
+function StatChip({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: typeof Type;
+  label: string;
+  value: string;
+}) {
+  return (
+    <span className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1.5 text-sm">
+      <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-semibold tabular-nums">{value}</span>
+    </span>
+  );
+}
+
+/**
+ * Tarjeta con todo lo detectado en el texto: gramática y temas de
+ * vocabulario, agrupados igual que el catálogo de la página principal.
+ */
+function AnalysisCard({
+  grammarCount,
+  vocabCount,
+  wordCount,
+  sentenceCount,
+  uniqueWordCount,
+  estimatedLevel,
+  grammarGroups,
+  vocabGroups,
+}: {
+  grammarCount: number;
+  vocabCount: number;
+  wordCount: number;
+  sentenceCount: number;
+  uniqueWordCount: number;
+  estimatedLevel: string;
+  grammarGroups: {
+    section?: string;
+    groupLabel: string;
+    items: { label: string; count: number; examples: string[] }[];
+  }[];
+  vocabGroups: {
+    groupLabel: string;
+    items: { label: string; count: number; words: string[] }[];
+  }[];
+}) {
+  const readingMinutes = Math.max(1, Math.round(wordCount / 130));
+
+  return (
+    <Card className="animate-fade-in-up">
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>Qué contiene tu texto</CardTitle>
+          {estimatedLevel && (
+            <Badge title="Estimación a partir de la gramática detectada; no es un examen.">
+              Nivel estimado: {estimatedLevel}
+            </Badge>
+          )}
+        </div>
+        <CardDescription>
+          Detección automática de gramática y temas de vocabulario, con las
+          mismas categorías del catálogo: lo que aparezca aquí lo puedes
+          practicar en{" "}
+          <Link
+            href="/"
+            className="font-medium text-primary underline underline-offset-2 hover:opacity-80"
+          >
+            Lecturas
+          </Link>
+          .
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {/* Métricas */}
+        <div className="flex flex-wrap gap-2">
+          <StatChip icon={Type} label="Palabras" value={String(wordCount)} />
+          <StatChip
+            icon={Type}
+            label="Únicas"
+            value={String(uniqueWordCount)}
+          />
+          <StatChip
+            icon={FileText}
+            label="Oraciones"
+            value={String(sentenceCount)}
+          />
+          <StatChip
+            icon={Timer}
+            label="Lectura"
+            value={`~${readingMinutes} min`}
+          />
+        </div>
+
+        {/* Gramática detectada */}
+        <section className="space-y-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <BookMarked
+              className="h-4 w-4 text-[hsl(var(--rosa))]"
+              aria-hidden
+            />
+            Gramática detectada
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+              {grammarCount} de {GRAMMAR_TOTAL}
+            </span>
+          </h3>
+          {grammarGroups.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No detectamos puntos de gramática reconocibles. Añade más
+              texto o revisa que esté en inglés.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {grammarGroups.map((group, i) => (
+                <div
+                  key={`${group.groupLabel}-${i}`}
+                  className="rounded-lg border bg-background/60 p-3"
+                >
+                  <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {group.section && (
+                      <span
+                        className="h-1.5 w-1.5 rounded-full bg-primary/70"
+                        aria-hidden
+                      />
+                    )}
+                    {group.section
+                      ? `${group.section} · ${group.groupLabel}`
+                      : group.groupLabel}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {group.items.map((item) => (
+                      <span
+                        key={item.label}
+                        title={
+                          item.examples.length
+                            ? `Ejemplos: ${item.examples.join(", ")}`
+                            : undefined
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-full border border-input bg-background px-3 py-1 text-[13px] text-foreground transition-colors hover:border-primary/50"
+                      >
+                        {item.label}
+                        <span className="rounded-full bg-primary/10 px-1.5 text-[11px] font-semibold tabular-nums text-primary">
+                          {item.count}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Temas de vocabulario */}
+        <section className="space-y-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <Tags className="h-4 w-4 text-[hsl(var(--maya))]" aria-hidden />
+            Temas de vocabulario
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+              {vocabCount} de {VOCAB_TOTAL}
+            </span>
+          </h3>
+          {vocabGroups.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No detectamos vocabulario de los temas del catálogo. Puede que
+              el texto use un léxico muy específico.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {vocabGroups.map((group, i) => (
+                <div
+                  key={`${group.groupLabel}-${i}`}
+                  className="rounded-lg border bg-background/60 p-3"
+                >
+                  <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {group.groupLabel}
+                  </p>
+                  <ul className="space-y-2">
+                    {group.items.map((item) => (
+                      <li key={item.label} className="min-w-0">
+                        <p className="text-sm font-medium">
+                          {item.label}
+                          <span className="ml-2 text-xs font-normal tabular-nums text-muted-foreground">
+                            {item.count}{" "}
+                            {item.count === 1
+                              ? "aparición"
+                              : "apariciones"}
+                          </span>
+                        </p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {item.words.map((w) => (
+                            <span
+                              key={w}
+                              className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+                            >
+                              {w}
+                            </span>
+                          ))}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function TextoPropioPage() {
   const [step, setStep] = React.useState<Step>("entrada");
   const [text, setText] = React.useState("");
   const [extracting, setExtracting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
+
+  /*
+   * El análisis se hace en cuanto cambia el texto, pero diferido para no
+   * frenar la escritura en textos largos.
+   */
+  const deferredText = React.useDeferredValue(text);
+  const analysis = React.useMemo(
+    () => analyzeText(deferredText),
+    [deferredText]
+  );
+  const analyzed = deferredText.trim().length > 0;
+
+  /* Gramática agrupada por grupo del catálogo (y sección si aplica). */
+  const grammarGroups = React.useMemo(() => {
+    const out: {
+      section?: string;
+      groupLabel: string;
+      items: { label: string; count: number; examples: string[] }[];
+    }[] = [];
+    for (const hit of analysis.grammar) {
+      const last = out[out.length - 1];
+      if (last && last.groupLabel === hit.groupLabel) {
+        last.items.push({
+          label: hit.label,
+          count: hit.count,
+          examples: hit.examples,
+        });
+      } else {
+        out.push({
+          section: hit.groupSection,
+          groupLabel: hit.groupLabel,
+          items: [
+            { label: hit.label, count: hit.count, examples: hit.examples },
+          ],
+        });
+      }
+    }
+    return out;
+  }, [analysis]);
+
+  /* Vocabulario agrupado por grupo del catálogo. */
+  const vocabGroups = React.useMemo(() => {
+    const out: {
+      groupLabel: string;
+      items: { label: string; count: number; words: string[] }[];
+    }[] = [];
+    for (const hit of analysis.vocab) {
+      const last = out[out.length - 1];
+      if (last && last.groupLabel === hit.groupLabel) {
+        last.items.push({
+          label: hit.label,
+          count: hit.count,
+          words: hit.words,
+        });
+      } else {
+        out.push({
+          groupLabel: hit.groupLabel,
+          items: [{ label: hit.label, count: hit.count, words: hit.words }],
+        });
+      }
+    }
+    return out;
+  }, [analysis]);
 
   async function extractPdf(file: File) {
     setError(null);
@@ -136,7 +435,8 @@ export default function TextoPropioPage() {
         <h1 className="text-3xl font-bold tracking-tight">Texto propio</h1>
         <p className="text-muted-foreground">
           Escribe, pega o sube un PDF en inglés. Todo se procesa en tu
-          navegador.
+          navegador: al pasar a la vista previa, el texto se analiza y se
+          cataloga punto por punto.
         </p>
       </section>
 
@@ -188,6 +488,27 @@ export default function TextoPropioPage() {
                 className="min-h-[38dvh] resize-y text-base leading-relaxed sm:min-h-[42dvh]"
               />
             </div>
+            {/* Resumen del análisis en vivo, mientras se escribe. */}
+            {analyzed && (
+              <p className="animate-fade-in flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                <Sparkles
+                  className="h-4 w-4 shrink-0 text-primary"
+                  aria-hidden
+                />
+                Detectado: {analysis.grammar.length} puntos de gramática y{" "}
+                {analysis.vocab.length} temas de vocabulario
+                {analysis.estimatedLevel && (
+                  <>
+                    {" "}
+                    · nivel estimado{" "}
+                    <span className="font-semibold text-foreground">
+                      {analysis.estimatedLevel}
+                    </span>
+                  </>
+                )}
+                . El detalle completo aparece en la vista previa.
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-3">
               <Button
                 disabled={!text.trim()}
@@ -221,25 +542,40 @@ export default function TextoPropioPage() {
       )}
 
       {step === "vista-previa" && (
-        <Card className="animate-fade-in-up">
-          <CardHeader>
-            <CardTitle>Vista previa</CardTitle>
-            <CardDescription>Toca cualquier palabra para consultarla.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="scroll-fina max-h-[45dvh] overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-4 font-serif text-sm leading-relaxed sm:text-base">
-              {text}
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <Button onClick={() => setStep("lectura")}>
-                Leer este texto
-              </Button>
-              <Button variant="outline" onClick={resetToInput}>
-                Cambiar el texto
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="space-y-6">
+          <Card className="animate-fade-in-up">
+            <CardHeader>
+              <CardTitle>Vista previa</CardTitle>
+              <CardDescription>
+                Toca cualquier palabra para consultarla.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="scroll-fina max-h-[45dvh] overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-4 font-serif text-sm leading-relaxed sm:text-base">
+                {text}
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <Button onClick={() => setStep("lectura")}>
+                  Leer este texto
+                </Button>
+                <Button variant="outline" onClick={resetToInput}>
+                  Cambiar el texto
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <AnalysisCard
+            grammarCount={analysis.grammar.length}
+            vocabCount={analysis.vocab.length}
+            wordCount={analysis.wordCount}
+            sentenceCount={analysis.sentenceCount}
+            uniqueWordCount={analysis.uniqueWordCount}
+            estimatedLevel={analysis.estimatedLevel}
+            grammarGroups={grammarGroups}
+            vocabGroups={vocabGroups}
+          />
+        </div>
       )}
 
       {step === "lectura" && (
