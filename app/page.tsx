@@ -188,11 +188,14 @@ function StepChip({ n, children }: { n: number; children: React.ReactNode }) {
 }
 
 /**
- * Selector de temas: buscador + catálogo en filas.
+ * Selector de temas: buscador + catálogo plegable por grupos.
  *
- * Cada grupo ocupa una fila con su nombre a la izquierda y sus opciones a la
- * derecha; los grupos que comparten sección (p. ej. «Tiempos verbales»)
- * se agrupan bajo un mismo título, para ver de un vistazo lo que hay.
+ * Cada grupo es una fila plegable: su título (p. ej. «Presente») es un botón
+ * con animación —el chevron gira y el contenido se despliega— y al abrirse
+ * sus opciones quedan alineadas bajo el título. Al elegir una opción, todo
+ * lo demás se pliega: solo queda abierto el grupo elegido, con la selección
+ * visible en su cabecera. Mientras se busca, los grupos que coinciden se
+ * muestran abiertos de golpe.
  */
 function TopicPicker({
   groups,
@@ -206,6 +209,8 @@ function TopicPicker({
   ariaLabel: string;
 }) {
   const [query, setQuery] = React.useState("");
+  /* Ids de los grupos abiertos. */
+  const [openIds, setOpenIds] = React.useState<string[]>([]);
 
   const filtered = React.useMemo(() => {
     const q = normalize(query.trim());
@@ -231,6 +236,21 @@ function TopicPicker({
     return out;
   }, [filtered]);
 
+  const searching = query.trim().length > 0;
+
+  function toggleGroup(id: string) {
+    setOpenIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  /* Al elegir una opción, el resto de grupos se pliega y se oculta; solo
+   * queda abierto el grupo de la opción elegida, con ella resaltada. */
+  function pickItem(groupId: string, label: string) {
+    onChange(label);
+    setOpenIds([groupId]);
+  }
+
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="relative border-b">
@@ -250,7 +270,7 @@ function TopicPicker({
           className="h-10 border-0 pl-9 pr-3 focus-visible:ring-0 focus-visible:ring-offset-0"
         />
       </div>
-      <div className="scroll-fina max-h-[22rem] overflow-y-auto lg:max-h-[26rem]">
+      <div className="scroll-fina max-h-[26rem] overflow-y-auto lg:max-h-[30rem]">
         {filtered.length === 0 ? (
           <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
             <SearchX className="h-4 w-4 shrink-0" aria-hidden />
@@ -261,10 +281,10 @@ function TopicPicker({
             {blocks.map((block, bi) => (
               <div
                 key={block.section ?? `bloque-${bi}`}
-                className="p-4 sm:px-5"
+                className="p-3 sm:p-4"
               >
                 {block.section && (
-                  <p className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     <span
                       className="h-1.5 w-1.5 rounded-full bg-primary/70"
                       aria-hidden
@@ -272,39 +292,83 @@ function TopicPicker({
                     {block.section}
                   </p>
                 )}
-                <div className={block.section ? "space-y-4" : ""}>
-                  {block.groups.map((g) => (
-                    <div
-                      key={g.id}
-                      className="grid items-start gap-x-4 gap-y-2 sm:grid-cols-[8.5rem_1fr] lg:grid-cols-[11rem_1fr]"
-                    >
-                      <p className="pt-1 text-sm font-semibold leading-snug text-foreground/90">
-                        {g.label}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {g.items.map((item) => {
-                          const active = value === item.label;
-                          return (
-                            <button
-                              key={item.label}
-                              type="button"
-                              onClick={() => onChange(item.label)}
-                              aria-pressed={active}
-                              title={item.hint}
-                              className={cn(
-                                "rounded-full border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                                active
-                                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                                  : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
-                              )}
-                            >
-                              {item.label}
-                            </button>
-                          );
-                        })}
+                <div className="space-y-1">
+                  {block.groups.map((g) => {
+                    const isOpen = searching || openIds.includes(g.id);
+                    const selected = g.items.find((i) => i.label === value);
+                    return (
+                      <div
+                        key={g.id}
+                        className={cn("rounded-md", selected && "bg-primary/5")}
+                      >
+                        {/* Título del grupo: botón plegable con animación */}
+                        <button
+                          type="button"
+                          onClick={() => toggleGroup(g.id)}
+                          aria-expanded={isOpen}
+                          className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left transition-colors duration-200 hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-2.5"
+                        >
+                          <ChevronDown
+                            className={cn(
+                              "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-out",
+                              isOpen && "rotate-180"
+                            )}
+                            aria-hidden
+                          />
+                          <span className="min-w-0 flex-1 truncate text-sm font-semibold leading-snug text-foreground/90">
+                            {g.label}
+                          </span>
+                          {selected ? (
+                            <span className="ml-auto inline-flex min-w-0 shrink-0 items-center gap-1.5 text-xs font-medium text-primary">
+                              <Check
+                                className="h-3.5 w-3.5 shrink-0"
+                                aria-hidden
+                              />
+                              <span className="truncate">{selected.label}</span>
+                            </span>
+                          ) : (
+                            <span className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
+                              {g.items.length}
+                            </span>
+                          )}
+                        </button>
+                        {/* Contenido plegable: opciones del grupo */}
+                        <div
+                          className={cn(
+                            "grid transition-all duration-300 ease-out",
+                            isOpen
+                              ? "grid-rows-[1fr] opacity-100"
+                              : "invisible grid-rows-[0fr] opacity-0"
+                          )}
+                        >
+                          <div className="overflow-hidden">
+                            <div className="flex flex-wrap gap-1.5 px-2 pb-2.5 sm:pl-9 sm:pr-2.5">
+                              {g.items.map((item) => {
+                                const active = value === item.label;
+                                return (
+                                  <button
+                                    key={item.label}
+                                    type="button"
+                                    onClick={() => pickItem(g.id, item.label)}
+                                    aria-pressed={active}
+                                    title={item.hint}
+                                    className={cn(
+                                      "rounded-full border px-3 py-1.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                                      active
+                                        ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                                        : "border-input bg-background text-muted-foreground hover:-translate-y-0.5 hover:border-primary/50 hover:text-foreground"
+                                    )}
+                                  >
+                                    {item.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -592,27 +656,28 @@ export default function HomePage() {
 
   return (
     <div className="space-y-8">
-      <section className="animate-fade-in-up space-y-3">
+      <section className="animate-fade-in-up flex items-center gap-4">
         <div
-          className="h-1.5 w-24 rounded-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--oro))]"
+          className="w-1.5 shrink-0 self-stretch rounded-full bg-gradient-to-b from-[hsl(var(--primary))] to-[hsl(var(--oro))]"
           aria-hidden
         />
-        <h1 className="text-3xl font-bold tracking-tight">
-          Elige tu lectura en inglés
-        </h1>
-        <p className="max-w-3xl text-muted-foreground">
-          Combina nivel, práctica y enfoque: {GRAMMAR_COUNT} puntos de gramática
-          y {VOCAB_COUNT} temas de vocabulario. Toca las palabras resaltadas y
-          guárdalas en tu{" "}
-          <Link
-            href="/lista"
-            className="font-medium text-primary underline underline-offset-4 transition-opacity hover:opacity-80"
-          >
-            lista
-          </Link>
-          ; si el catálogo se queda corto, copia tu combinación y pídele un
-          texto a tu IA.
-        </p>
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            Elige tu lectura en inglés
+          </h1>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            Combina nivel, práctica y enfoque: {GRAMMAR_COUNT} puntos de
+            gramática y {VOCAB_COUNT} temas de vocabulario. Guarda palabras en
+            tu{" "}
+            <Link
+              href="/lista"
+              className="font-medium text-primary underline underline-offset-4 transition-opacity hover:opacity-80"
+            >
+              lista
+            </Link>{" "}
+            o pídele un texto a tu IA si el catálogo se queda corto.
+          </p>
+        </div>
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -648,7 +713,7 @@ export default function HomePage() {
               derecha.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-7">
+          <CardContent>
             {/* Paso 1: nivel */}
             <div className="space-y-2.5">
               <StepChip n={1}>Nivel (CEFR)</StepChip>
@@ -678,7 +743,7 @@ export default function HomePage() {
             </div>
 
             {/* Paso 2: tipo de práctica */}
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 border-t pt-6">
               <StepChip n={2}>Tipo de práctica</StepChip>
               <div className="grid gap-3 sm:grid-cols-2">
                 {CATEGORY_META.map(
@@ -731,7 +796,7 @@ export default function HomePage() {
 
             {/* Paso 3: enfoque (punto de gramática o tema de vocabulario) */}
             {category && (
-              <div className="animate-fade-in space-y-2.5">
+              <div className="animate-fade-in space-y-2.5 border-t pt-6">
                 <StepChip n={3}>
                   {isGrammar ? "Punto de gramática" : "Tema de vocabulario"}
                 </StepChip>
@@ -748,7 +813,7 @@ export default function HomePage() {
 
             {/* Paso 4: tema del texto (gramática) o tipo de vocabulario */}
             {category && focus && (
-              <div className="animate-fade-in space-y-2.5">
+              <div className="animate-fade-in space-y-2.5 border-t pt-6">
                 <StepChip n={4}>
                   {isGrammar ? "Tema del texto" : "Tipo de vocabulario"}
                 </StepChip>
@@ -798,7 +863,7 @@ export default function HomePage() {
 
             {/* Paso 5: extras que solo afectan al pedido para la IA */}
             {category && focus && extra && (
-              <div className="animate-fade-in space-y-2.5">
+              <div className="animate-fade-in space-y-2.5 border-t pt-6">
                 <StepChip n={5}>Extras del pedido</StepChip>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
