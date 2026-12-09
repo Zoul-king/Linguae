@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { BookOpenText, SearchX } from "lucide-react";
+import Link from "next/link";
+import { BookOpenText, SearchX, Shuffle, Sparkles, X } from "lucide-react";
 
 import { ReadingView } from "@/components/reading-view";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ import {
   type Category,
   type Level,
 } from "@/lib/content";
+import { cn } from "@/lib/utils";
 
 export default function HomePage() {
   const [level, setLevel] = React.useState<Level | "">("");
@@ -33,10 +35,7 @@ export default function HomePage() {
   const [tense, setTense] = React.useState("");
 
   const topics = React.useMemo(
-    () =>
-      level && category
-        ? getTopics(level, category)
-        : [],
+    () => (level && category ? getTopics(level, category) : []),
     [level, category]
   );
 
@@ -73,90 +72,191 @@ export default function HomePage() {
 
   const allSelected = Boolean(level && category && topic && tense);
 
+  function clearSelection() {
+    setLevel("");
+    setCategory("");
+    setTopic("");
+    setTense("");
+  }
+
+  function surpriseMe() {
+    const random = readings[Math.floor(Math.random() * readings.length)];
+    setLevel(random.level);
+    setCategory(random.category);
+    setTopic(random.topic);
+    setTense(random.tense);
+  }
+
   return (
     <div className="space-y-8">
-      <section className="space-y-2">
+      <section className="space-y-3">
+        <div
+          className="h-1.5 w-24 rounded-full bg-gradient-to-r from-[hsl(var(--primary))] to-[hsl(var(--oro))]"
+          aria-hidden
+        />
         <h1 className="text-3xl font-bold tracking-tight">
           Elige tu lectura en inglés
         </h1>
-        <p className="text-muted-foreground">
+        <p className="max-w-2xl text-muted-foreground">
           Combina tu nivel, el tipo de práctica, el tema y el tiempo verbal. Toca
           las palabras resaltadas para ver su sinónimo, definición y traducción, y
-          guárdalas en tu lista personal.
+          guárdalas en tu{" "}
+          <Link
+            href="/lista"
+            className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
+          >
+            lista personal
+          </Link>
+          .
         </p>
       </section>
 
       <Card>
         <CardHeader>
-          <CardTitle>Buscar lectura</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>Buscar lectura</CardTitle>
+            <div className="flex gap-2">
+              {(level || category || topic || tense) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearSelection}
+                  aria-label="Limpiar la selección"
+                >
+                  <X aria-hidden />
+                  Limpiar
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={surpriseMe}
+                title="Abre una lectura al azar del catálogo"
+              >
+                <Shuffle aria-hidden />
+                Sorpréndeme
+              </Button>
+            </div>
+          </div>
           <CardDescription>
-            {readings.length} lecturas precargadas · todo funciona sin conexión a
-            internet
+            {readings.length} lecturas precargadas · solo se ofrecen
+            combinaciones que existen · todo funciona sin conexión a internet
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-2">
-            <Label htmlFor="nivel">Nivel (CEFR)</Label>
-            <Select
-              id="nivel"
-              value={level}
-              onChange={(e) => setLevel(e.target.value as Level | "")}
+        <CardContent className="space-y-6">
+          <div className="space-y-2.5">
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium leading-none">
+              <span
+                className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground"
+                aria-hidden
+              >
+                1
+              </span>
+              Nivel (CEFR)
+            </span>
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-label="Nivel CEFR"
             >
-              <option value="">Elige un nivel</option>
               {LEVELS.map((l) => (
-                <option key={l} value={l}>
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setLevel(l)}
+                  aria-pressed={level === l}
+                  className={cn(
+                    "h-10 min-w-12 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                    level === l
+                      ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                      : "border-input bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                  )}
+                >
                   {l}
-                </option>
+                </button>
               ))}
-            </Select>
+            </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="categoria">Tipo de práctica</Label>
-            <Select
-              id="categoria"
-              value={category}
-              onChange={(e) => setCategory(e.target.value as Category | "")}
-              disabled={!level}
-            >
-              <option value="">Elige un tipo</option>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY_LABELS[c]}
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor="categoria">
+                <span
+                  className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground"
+                  aria-hidden
+                >
+                  2
+                </span>
+                Tipo de práctica
+              </Label>
+              <Select
+                id="categoria"
+                value={category}
+                onChange={(e) => setCategory(e.target.value as Category | "")}
+                disabled={!level}
+              >
+                <option value="">
+                  {level ? "Elige un tipo" : "Elige primero el nivel"}
                 </option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="tema">Tema de lectura</Label>
-            <Select
-              id="tema"
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              disabled={!category || topics.length === 0}
-            >
-              <option value="">Elige un tema</option>
-              {topics.map((t) => (
-                <option key={t} value={t}>
-                  {t}
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {CATEGORY_LABELS[c]}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="tema">
+                <span
+                  className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground"
+                  aria-hidden
+                >
+                  3
+                </span>
+                Tema
+              </Label>
+              <Select
+                id="tema"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                disabled={!category || topics.length === 0}
+              >
+                <option value="">
+                  {category ? "Elige un tema" : "Elige primero el tipo"}
                 </option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="tiempo">Tiempo verbal</Label>
-            <Select
-              id="tiempo"
-              value={tense}
-              onChange={(e) => setTense(e.target.value)}
-              disabled={!topic || tenses.length === 0}
-            >
-              <option value="">Elige un tiempo verbal</option>
-              {tenses.map((t) => (
-                <option key={t} value={t}>
-                  {t}
+                {topics.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="tiempo">
+                <span
+                  className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground"
+                  aria-hidden
+                >
+                  4
+                </span>
+                Tiempo verbal
+              </Label>
+              <Select
+                id="tiempo"
+                value={tense}
+                onChange={(e) => setTense(e.target.value)}
+                disabled={!topic || tenses.length === 0}
+              >
+                <option value="">
+                  {topic ? "Elige un tiempo verbal" : "Elige primero el tema"}
                 </option>
-              ))}
-            </Select>
+                {tenses.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </Select>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -198,18 +298,23 @@ export default function HomePage() {
               Sugerencia: si es tu primera vez, prueba A1 · Gramática · Vida
               diaria · Presente simple.
             </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setLevel("A1");
-                setCategory("gramatica");
-                setTopic("Vida diaria");
-                setTense("Presente simple");
-              }}
-            >
-              Empezar con una lectura fácil (A1)
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2 pt-1">
+              <Button
+                onClick={() => {
+                  setLevel("A1");
+                  setCategory("gramatica");
+                  setTopic("Vida diaria");
+                  setTense("Presente simple");
+                }}
+              >
+                <Sparkles aria-hidden />
+                Empezar con una lectura fácil (A1)
+              </Button>
+              <Button variant="outline" onClick={surpriseMe}>
+                <Shuffle aria-hidden />
+                Sorpréndeme
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}
