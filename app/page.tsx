@@ -211,9 +211,11 @@ function StepChip({ n, children }: { n: number; children: React.ReactNode }) {
  * - El resto de grupos: filas plegables clásicas (título con chevron y
  *   opciones desplegadas debajo).
  *
- * Al elegir una opción, todo lo demás se minimiza: solo queda visible la
- * selección en la fila del grupo elegido. Mientras se busca, los grupos
- * que coinciden se muestran abiertos de golpe.
+ * Al elegir una opción, el grupo elegido permanece abierto para que la
+ * elección siga viéndose (la opción activa queda resaltada) y todo lo demás
+ * se minimiza. Si el usuario pliega el grupo, la cabecera muestra la
+ * selección en una píldora bien visible. Mientras se busca, los grupos que
+ * coinciden se muestran abiertos de golpe.
  */
 function TopicPicker({
   groups,
@@ -262,13 +264,13 @@ function TopicPicker({
     );
   }
 
-  /* Al elegir una opción, todos los grupos se pliegan: la selección queda
-   * visible en la propia fila del grupo elegido («Presente: simple» en los
-   * tiempos verbales, la marca en la cabecera del resto) y el demás
-   * contenido queda minimizado. */
+  /* Al elegir una opción, SOLO el grupo elegido queda abierto (con la
+   * opción activa resaltada, para que siempre se vea qué se escogió al
+   * elegir o al cambiar); los demás se pliegan. */
   function pickItem(label: string) {
     onChange(label);
-    setOpenIds([]);
+    const owner = groups.find((g) => g.items.some((i) => i.label === label));
+    setOpenIds(owner ? [owner.id] : []);
   }
 
   return (
@@ -370,9 +372,20 @@ function TopicPicker({
                           className="animate-fade-in rounded-lg border bg-background/50 transition-colors duration-300 hover:border-primary/40"
                         >
                           <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2">
-                            <span className="mr-1 text-sm font-semibold text-foreground/90">
+                            {/* El título también pliega/despliega el grupo. */}
+                            <button
+                              type="button"
+                              onClick={() => toggleGroup(g.id)}
+                              aria-expanded={inlineOpen}
+                              title={
+                                selected
+                                  ? `${g.label}: ${selected.label} · pulsa para plegar`
+                                  : `${g.label} · pulsa para plegar`
+                              }
+                              className="mr-1 rounded-md px-1 text-sm font-semibold text-foreground/90 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                            >
                               {g.label}
-                            </span>
+                            </button>
                             {g.items.map((item) => {
                               const active = value === item.label;
                               return (
@@ -428,7 +441,10 @@ function TopicPicker({
                             {g.label}
                           </span>
                           {selected ? (
-                            <span className="ml-auto inline-flex min-w-0 shrink-0 items-center gap-1.5 text-xs font-medium text-primary">
+                            <span
+                              className="ml-auto inline-flex min-w-0 shrink-0 items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary"
+                              title={`Elegido: ${selected.label}`}
+                            >
                               <Check
                                 className="h-3.5 w-3.5 shrink-0"
                                 aria-hidden
@@ -686,8 +702,8 @@ function PromptPanel({ sel }: { sel: Omit<Selection, "level" | "category"> & {
 }
 
 export default function HomePage() {
-  const [level, setLevel] = React.useState<Level | "">("");
-  const [category, setCategory] = React.useState<Category | "">("");
+  const [level, setLevel] = React.useState<Level | "">");
+  const [category, setCategory] = React.useState<Category | "">");
   const [focus, setFocus] = React.useState("");
   const [extra, setExtra] = React.useState("");
   const [length, setLength] = React.useState<LengthId>("medio");
