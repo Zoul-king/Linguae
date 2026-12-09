@@ -703,7 +703,7 @@ function PromptPanel({ sel }: { sel: Omit<Selection, "level" | "category"> & {
 
 export default function HomePage() {
   const [level, setLevel] = React.useState<Level | "">("");
-  const [category, setCategory] = React.useState<Category | "">");
+  const [category, setCategory] = React.useState<Category | "">("");
   const [focus, setFocus] = React.useState("");
   const [extra, setExtra] = React.useState("");
   const [length, setLength] = React.useState<LengthId>("medio");
