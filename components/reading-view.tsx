@@ -1,24 +1,24 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowRight,
   BookmarkPlus,
   Check,
   ChevronLeft,
-  Eye,
-  EyeOff,
-  Hand,
+  Eraser,
+  Highlighter,
   Maximize2,
   Minimize2,
   Pause,
   Play,
   RotateCcw,
-  X,
   Square,
   Timer,
   Type,
   Volume2,
+  X,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -27,13 +27,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { dictionary, type Keyword } from "@/lib/content";
 import { lookupWord } from "@/lib/define";
-import {
-  loadNeuralVoice,
-  NeuralPlayer,
-  neuralSupported,
-} from "@/lib/neural-voice";
 import { db } from "@/lib/db";
 import {
+  detectEnglishVoice,
   pauseSpeech,
   resumeSpeech,
   speak,
@@ -42,7 +38,7 @@ import {
 } from "@/lib/speech";
 import { cn } from "@/lib/utils";
 
-/** Información que se muestra al tocar una palabra. */
+/** Información que se muestra en la burbuja de una palabra. */
 interface WordInfo {
   word: string;
   synonym?: string;
@@ -51,23 +47,11 @@ interface WordInfo {
   spanish?: string;
   /** Oración de origen (frase del texto donde aparece la palabra). */
   sentence?: string;
-  /** true cuando la palabra no está en el catálogo local. */
+  /** true cuando no se encontró significado en ningún lado. */
   missing?: boolean;
   /** true mientras se busca el significado en servicios externos. */
   loading?: boolean;
 }
-
-/** Temas de la superficie de lectura (solo el texto, no toda la página). */
-const READER_THEMES = {
-  papel: { label: "Papel", bg: "#fbf8f1", fg: "#1f1b16" },
-  sepia: { label: "Sepia", bg: "#f4ecd8", fg: "#3b2f1e" },
-  oscuro: { label: "Oscuro", bg: "#171513", fg: "#e6dfd0" },
-} as const;
-type ReaderTheme = keyof typeof READER_THEMES;
-type ReaderFont = "sans" | "serif";
-/** Voz del sistema (siempre disponible) o voz natural descargada (opcional). */
-type VoiceMode = "estandar" | "natural";
-type NeuralStatus = "idle" | "loading" | "ready" | "error";
 
 interface Token {
   /** Texto tal como aparece en la lectura. */
@@ -76,29 +60,44 @@ interface Token {
   word: string;
   start: number;
   end: number;
-  /** true si la palabra es clave (se resalta y se puede tocar). */
+  /** true si la palabra tiene entrada en el catálogo (se marca en negritas). */
   keyword: boolean;
 }
 
-/**
- * Bloque de lectura: un trozo de texto (de una a tres oraciones, sin cruzar
- * párrafos) que se lee y se da por entendido antes de pasar al siguiente.
- */
+/** Bloque de lectura: de una a tres oraciones, sin cruzar párrafos. */
 interface Block {
   start: number;
   end: number;
 }
 
+/** Subrayado de un trozo del texto, por posición de carácter. */
+interface Mark {
+  from: number;
+  to: number;
+}
+
 type ReadMode = "bloques" | "completo";
+type ReaderFont = "sans" | "serif";
+
+/** Temas de la superficie de lectura (solo el texto, no toda la página). */
+const READER_THEMES = {
+  papel: { label: "Papel", bg: "#fbf8f1", fg: "#1f1b16" },
+  sepia: { label: "Sepia", bg: "#f4ecd8", fg: "#3b2f1e" },
+  oscuro: { label: "Oscuro", bg: "#171513", fg: "#e6dfd0" },
+} as const;
+type ReaderTheme = keyof typeof READER_THEMES;
 
 const MAX_BLOCK_SENTENCES = 3;
 const MAX_BLOCK_CHARS = 380;
+/** Mitad del ancho de la burbuja, para que no se salga de la pantalla. */
+const BUBBLE_HALF_WIDTH = 150;
 
 function escapeRegExp(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function tokenize(text: string, keywords: Set<string> | null): Token[] {
+/** Palabras del texto, en orden. `keywords` marca las que tienen entrada en el catálogo. */
+function tokenize(text: string, keywords: Set<string>): Token[] {
   const tokens: Token[] = [];
   const re = /[A-Za-z][A-Za-z'’-]*/g;
   let m: RegExpExecArray | null;
@@ -110,8 +109,7 @@ function tokenize(text: string, keywords: Set<string> | null): Token[] {
       word,
       start: m.index,
       end: m.index + raw.length,
-      // sin lista de palabras clave (texto propio): todas son cliqueables
-      keyword: keywords ? keywords.has(word) : true,
+      keyword: keywords.has(word),
     });
   }
   return tokens;
@@ -174,6 +172,18 @@ function renderTranslation(translation: string, word: string) {
   );
 }
 
+/**
+ * Posición de carácter dentro del texto de un nodo. Cada trozo renderizado
+ * lleva data-s con su posición inicial, así que el desplazamiento dentro
+ * del nodo de texto se suma a esa base.
+ */
+function absoluteOffset(node: Node, offset: number): number | null {
+  if (node.nodeType !== Node.TEXT_NODE) return null;
+  const host = (node.parentElement ?? null)?.closest<HTMLElement>("[data-s]");
+  if (!host) return null;
+  return Number(host.dataset.s) + offset;
+}
+
 interface ReadingViewProps {
   title: string;
   description?: string;
@@ -182,33 +192,11 @@ interface ReadingViewProps {
   source: string;
   /** Palabras clave del catálogo (modo lecturas). */
   keywords?: Keyword[];
-  /** Modo texto propio: todas las palabras son cliqueables y se consulta el diccionario local. */
+  /** Modo texto propio: las palabras se buscan en el diccionario local y, si no están, en internet. */
   useDictionary?: boolean;
   badges?: string[];
-}
-
-/** Botón redondo para escuchar la palabra seleccionada. */
-function HearWordButton({
-  word,
-  onClick,
-  disabled,
-}: {
-  word: string;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={`Escuchar la palabra ${word}`}
-      title="Escuchar"
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-input bg-background text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-    >
-      <Volume2 className="h-4 w-4" aria-hidden />
-    </button>
-  );
+  /** "libro": diseño sobrio tipo página de lectura, sin tarjeta. */
+  variant?: "tarjeta" | "libro";
 }
 
 export function ReadingView({
@@ -219,15 +207,22 @@ export function ReadingView({
   keywords = [],
   useDictionary = false,
   badges = [],
+  variant = "tarjeta",
 }: ReadingViewProps) {
+  const isLibro = variant === "libro";
   const keywordMap = React.useMemo(
     () => new Map(keywords.map((k) => [k.word.toLowerCase(), k])),
     [keywords]
   );
+  const dictKeys = React.useMemo(() => new Set(Object.keys(dictionary)), []);
 
   const tokens = React.useMemo(
-    () => tokenize(text, useDictionary ? null : new Set(keywordMap.keys())),
-    [text, useDictionary, keywordMap]
+    () =>
+      tokenize(
+        text,
+        useDictionary ? dictKeys : new Set(keywordMap.keys())
+      ),
+    [text, useDictionary, dictKeys, keywordMap]
   );
 
   const blocks = React.useMemo(() => buildBlocks(text), [text]);
@@ -235,32 +230,44 @@ export function ReadingView({
   const [mode, setMode] = React.useState<ReadMode>("bloques");
   const [blockIndex, setBlockIndex] = React.useState(0);
   const [selected, setSelected] = React.useState<WordInfo | null>(null);
-  const [showSpanish, setShowSpanish] = React.useState(false);
+  /** Burbuja de la palabra: posición en pantalla (coordenadas del viewport). */
+  const [bubble, setBubble] = React.useState<{
+    x: number;
+    y: number;
+    below: boolean;
+  } | null>(null);
+  const [bubbleRevealed, setBubbleRevealed] = React.useState(false);
   const [saved, setSaved] = React.useState<string | null>(null);
   const [hasSpeech, setHasSpeech] = React.useState(true);
+  /** Nombre de la voz en inglés, null si no hay ninguna instalada. */
+  const [englishVoice, setEnglishVoice] = React.useState<string | null | undefined>(
+    undefined
+  );
   const [playing, setPlaying] = React.useState(false);
   const [paused, setPaused] = React.useState(false);
   const [rate, setRate] = React.useState(1);
   /** Tamaño de letra del texto: 0 normal, 1 grande, 2 muy grande. */
   const [fontScale, setFontScale] = React.useState(1);
   const [boundary, setBoundary] = React.useState<number | null>(null);
-  /** Modo pantalla completa: la lectura ocupa todo el dispositivo. */
   const [immersive, setImmersive] = React.useState(false);
   /** Progreso (0–1) del scroll en modo completo. */
   const [progress, setProgress] = React.useState(0);
-  /** Palabras cuyo significado en español ya se mostró (clave: la palabra en minúsculas). */
+  /** Palabras cuyo significado en español ya se mostró en la lista de palabras. */
   const [revealed, setRevealed] = React.useState<Set<string>>(() => new Set());
   const [readerTheme, setReaderTheme] = React.useState<ReaderTheme>("papel");
   const [readerFont, setReaderFont] = React.useState<ReaderFont>("sans");
   const [aaOpen, setAaOpen] = React.useState(false);
+  /** Subrayados de esta lectura (viven en la página; se pierden al recargar). */
+  const [marks, setMarks] = React.useState<Mark[]>([]);
+  /** Barra flotante que aparece al seleccionar texto para subrayar. */
+  const [selBar, setSelBar] = React.useState<{
+    x: number;
+    y: number;
+    from: number;
+    to: number;
+  } | null>(null);
   /** Número de búsqueda: evita que una respuesta tardía reemplace a otra palabra. */
   const lookupSeq = React.useRef(0);
-  const [voice, setVoice] = React.useState<VoiceMode>("estandar");
-  const [neuralStatus, setNeuralStatus] = React.useState<NeuralStatus>("idle");
-  const [neuralProgress, setNeuralProgress] = React.useState(0);
-  const [voiceError, setVoiceError] = React.useState<string | null>(null);
-  const playerRef = React.useRef<NeuralPlayer | null>(null);
-  const panelRef = React.useRef<HTMLDivElement>(null);
   const textScrollRef = React.useRef<HTMLDivElement>(null);
 
   const safeIndex = Math.min(blockIndex, Math.max(0, blocks.length - 1));
@@ -275,16 +282,21 @@ export function ReadingView({
 
   React.useEffect(() => {
     setHasSpeech(speechSupported());
+    let alive = true;
+    void detectEnglishVoice().then((name) => {
+      if (alive) setEnglishVoice(name);
+    });
     return () => {
+      alive = false;
       stopSpeech();
-      playerRef.current?.stop();
     };
   }, []);
 
-  // Al cambiar de texto se reinicia todo: selección, voz, bloque y pantalla completa.
+  // Al cambiar de texto se reinicia todo: selección, voz, bloque, subrayados.
   React.useEffect(() => {
     setSelected(null);
-    setShowSpanish(false);
+    setBubble(null);
+    setSelBar(null);
     setSaved(null);
     setPlaying(false);
     setPaused(false);
@@ -293,32 +305,44 @@ export function ReadingView({
     setProgress(0);
     setBlockIndex(0);
     setRevealed(new Set());
+    setMarks([]);
     stopSpeech();
-    playerRef.current?.stop();
   }, [text]);
 
   // Al cambiar de bloque o de modo se detiene la voz y se sube al inicio del texto.
   React.useEffect(() => {
     stopSpeech();
-    playerRef.current?.stop();
     setPlaying(false);
     setPaused(false);
     setBoundary(null);
     setSelected(null);
-    setShowSpanish(false);
+    setBubble(null);
     setSaved(null);
     textScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, [safeIndex, mode]);
 
-  // Con una palabra abierta, Escape cierra su significado.
+  // Escape cierra la burbuja o la barra de subrayado; un clic fuera también.
   React.useEffect(() => {
-    if (!selected) return;
+    if (!bubble && !selBar) return;
+    const close = () => {
+      setBubble(null);
+      setSelBar(null);
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelected(null);
+      if (e.key === "Escape") close();
+    };
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest("[data-word-bubble],[data-sel-bar],[data-s]")) return;
+      close();
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [selected]);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [bubble, selBar]);
 
   // En pantalla completa: Escape sale y el fondo deja de hacer scroll.
   React.useEffect(() => {
@@ -337,7 +361,6 @@ export function ReadingView({
 
   function handleStop() {
     stopSpeech();
-    playerRef.current?.stop();
     setPlaying(false);
     setPaused(false);
     setBoundary(null);
@@ -350,8 +373,8 @@ export function ReadingView({
     speak({ text: selected.word, rate });
   }
 
-  /** Voz del sistema: lee desde un carácter hasta el final del bloque (o del texto). */
-  function speakStandard(from: number) {
+  /** Lee desde un carácter hasta el final del bloque (o del texto en modo completo). */
+  function speakFrom(from: number) {
     speak({
       text,
       rate,
@@ -369,61 +392,9 @@ export function ReadingView({
     setBoundary(from);
   }
 
-  /** Voz natural: descarga el modelo la primera vez y reproduce por fragmentos. */
-  async function speakNatural(from: number) {
-    setPlaying(true);
-    setPaused(false);
-    setBoundary(from);
-    setVoiceError(null);
-    let model;
-    try {
-      if (neuralStatus !== "ready") setNeuralStatus("loading");
-      model = await loadNeuralVoice(setNeuralProgress);
-    } catch {
-      setNeuralStatus("error");
-      setVoiceError(
-        "No pudimos cargar la voz natural. Seguimos con la voz del navegador."
-      );
-      setPlaying(false);
-      speakStandard(from);
-      return;
-    }
-    setNeuralStatus("ready");
-    if (!playerRef.current) playerRef.current = new NeuralPlayer(model);
-    void playerRef.current.play({
-      text: text.slice(from, rangeEnd ?? text.length),
-      offset: from,
-      rate,
-      onSentence: setBoundary,
-      onEnd: () => {
-        setPlaying(false);
-        setPaused(false);
-        setBoundary(null);
-      },
-    });
-  }
-
-  function speakFrom(from: number) {
-    if (voice === "natural") {
-      void speakNatural(from);
-    } else {
-      speakStandard(from);
-    }
-  }
-
   function handlePlay() {
     if (!playing) {
       speakFrom(rangeStart);
-      return;
-    }
-    if (voice === "natural") {
-      if (paused) {
-        playerRef.current?.resume();
-        setPaused(false);
-      } else {
-        playerRef.current?.pause();
-        setPaused(true);
-      }
       return;
     }
     if (paused) {
@@ -433,13 +404,6 @@ export function ReadingView({
       pauseSpeech();
       setPaused(true);
     }
-  }
-
-  function changeVoice(next: VoiceMode) {
-    if (next === voice) return;
-    handleStop();
-    setVoice(next);
-    setVoiceError(null);
   }
 
   // Cambiar la velocidad mientras se lee reinicia la lectura desde la palabra actual.
@@ -459,14 +423,31 @@ export function ReadingView({
   }
 
   function goNext() {
-    if (isLastBlock) {
-      setBlockIndex(0);
-    } else {
-      setBlockIndex(safeIndex + 1);
-    }
+    setBlockIndex(isLastBlock ? 0 : safeIndex + 1);
   }
 
-  /** Busca en servicios externos y completa la tarjeta si la palabra sigue abierta. */
+  /** Sinónimo y significado en español de una palabra, si existen en el catálogo. */
+  function localInfo(word: string): { synonym?: string; spanish?: string } | null {
+    if (useDictionary) {
+      const e = dictionary[word];
+      return e ? { synonym: e.synonym, spanish: e.spanish } : null;
+    }
+    const k = keywordMap.get(word);
+    return k ? { synonym: k.synonym, spanish: k.spanish } : null;
+  }
+
+  /** Abre la burbuja junto a la palabra tocada. */
+  function openBubble(el: HTMLElement) {
+    const r = el.getBoundingClientRect();
+    const below = r.top < 230;
+    setBubble({
+      x: r.left + r.width / 2,
+      y: below ? r.bottom + 10 : r.top - 10,
+      below,
+    });
+  }
+
+  /** Busca en servicios externos y completa la burbuja si la palabra sigue abierta. */
   async function lookupRemote(token: Token) {
     const seq = ++lookupSeq.current;
     setSelected({ word: token.raw, loading: true });
@@ -485,37 +466,24 @@ export function ReadingView({
     });
   }
 
-  function handleWord(token: Token) {
+  function handleWord(token: Token, el?: HTMLElement | null) {
     lookupSeq.current++;
-    setShowSpanish(false);
     setSaved(null);
-    if (useDictionary) {
-      const entry = dictionary[token.word];
-      if (entry) {
-        setSelected({
-          word: token.raw,
-          synonym: entry.synonym,
-          definition: entry.definition,
-          translation: entry.translation,
-          spanish: entry.spanish,
-          sentence: sentenceWith(text, token.word),
-        });
-      } else {
-        void lookupRemote(token);
-      }
-      return;
-    }
-    const k = keywordMap.get(token.word);
-    if (!k) {
+    setBubbleRevealed(false);
+    setSelBar(null);
+    if (el) openBubble(el);
+    const info = localInfo(token.word);
+    if (!info) {
       void lookupRemote(token);
       return;
     }
+    const entry = useDictionary ? dictionary[token.word] : keywordMap.get(token.word);
     setSelected({
-      word: k.word,
-      synonym: k.synonym,
-      definition: k.definition,
-      translation: k.translation,
-      spanish: k.spanish,
+      word: token.raw,
+      synonym: info.synonym,
+      definition: entry && "definition" in entry ? entry.definition : undefined,
+      translation: entry && "translation" in entry ? entry.translation : undefined,
+      spanish: info.spanish,
       sentence: sentenceWith(text, token.word),
     });
   }
@@ -538,85 +506,136 @@ export function ReadingView({
   const wordCount = tokens.length;
   const readingMinutes = Math.max(1, Math.round(wordCount / 130));
 
-  const activeIndex =
+  /** Palabra que se está leyendo en voz alta (la que contiene el resaltado). */
+  const activeToken =
     boundary == null
-      ? -1
-      : tokens.findIndex((t) => boundary >= t.start && boundary < t.end);
+      ? null
+      : tokens.find((t) => boundary >= t.start && boundary < t.end) ?? null;
 
   // Durante la voz alta, la palabra leída se mantiene centrada en el panel.
   React.useEffect(() => {
-    if (activeIndex < 0 || paused) return;
+    if (!activeToken || paused) return;
     const el = textScrollRef.current?.querySelector<HTMLElement>(
       '[data-active="true"]'
     );
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [activeIndex, paused]);
+  }, [activeToken, paused]);
 
-  /** Dibuja el texto entre dos caracteres, con las palabras clave tocables. */
+  /**
+   * Dibuja el texto entre dos caracteres. Cada trozo lleva data-s para que
+   * el subrayado y la selección sepan dónde está. Las palabras son tocables
+   * (con la burbuja), y las que tienen entrada en el catálogo van en negritas.
+   */
   function renderRange(from: number, to: number) {
-    const parts: React.ReactNode[] = [];
-    let cursor = from;
-    tokens.forEach((t, i) => {
-      if (t.end <= from || t.start >= to) return;
-      if (t.start > cursor) {
-        parts.push(
-          <React.Fragment key={`g${i}`}>{text.slice(cursor, t.start)}</React.Fragment>
-        );
-      }
-      const active = i === activeIndex;
-      if (t.keyword) {
-        // span con rol de botón: a diferencia de <button>, el texto sigue
-        // siendo seleccionable y copiable como texto normal.
-        parts.push(
-          <span
-            key={`w${i}`}
-            role="button"
-            tabIndex={0}
-            onClick={() => handleWord(t)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                handleWord(t);
-              }
-            }}
-            data-active={active || undefined}
-            className={cn(
-              "cursor-pointer rounded-[2px] font-semibold text-primary underline decoration-primary/50 decoration-dotted underline-offset-4 transition-colors hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              active && "bg-[hsl(var(--highlight))] text-foreground decoration-solid"
-            )}
-          >
-            {t.raw}
-          </span>
-        );
-      } else {
-        parts.push(
-          <span
-            key={`w${i}`}
-            role="button"
-            tabIndex={0}
-            onClick={() => handleWord(t)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                handleWord(t);
-              }
-            }}
-            data-active={active || undefined}
-            className={cn(
-              "cursor-pointer rounded-[2px] transition-colors hover:bg-black/5 dark:hover:bg-white/10",
-              active && "bg-[hsl(var(--highlight))]"
-            )}
-          >
-            {t.raw}
-          </span>
-        );
-      }
-      cursor = t.end;
-    });
-    if (cursor < to) {
-      parts.push(<React.Fragment key="end">{text.slice(cursor, to)}</React.Fragment>);
+    const cuts = new Set<number>([from, to]);
+    for (const t of tokens) {
+      if (t.end <= from) continue;
+      if (t.start >= to) break;
+      cuts.add(Math.max(from, t.start));
+      cuts.add(Math.min(to, t.end));
     }
-    return parts;
+    for (const m of marks) {
+      if (m.to <= from || m.from >= to) continue;
+      cuts.add(Math.max(from, m.from));
+      cuts.add(Math.min(to, m.to));
+    }
+    const points = [...cuts].sort((a, b) => a - b);
+    const out: React.ReactNode[] = [];
+    let ti = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      if (b <= a) continue;
+      while (ti < tokens.length && tokens[ti].end <= a) ti++;
+      const tok =
+        ti < tokens.length && tokens[ti].start <= a && a < tokens[ti].end
+          ? tokens[ti]
+          : null;
+      const marked = marks.some((m) => a >= m.from && b <= m.to);
+      const piece = text.slice(a, b);
+
+      if (!tok) {
+        out.push(
+          <span
+            key={a}
+            data-s={a}
+            className={cn(marked && "rounded-[2px] bg-[hsl(var(--highlight)/0.45)]")}
+          >
+            {piece}
+          </span>
+        );
+        continue;
+      }
+      const active = activeToken === tok;
+      out.push(
+        <span
+          key={a}
+          data-s={a}
+          role="button"
+          tabIndex={0}
+          onClick={(e) => handleWord(tok, e.currentTarget)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              handleWord(tok, e.currentTarget);
+            }
+          }}
+          data-active={active || undefined}
+          className={cn(
+            "cursor-pointer rounded-[2px] transition-colors hover:bg-black/5 dark:hover:bg-white/10",
+            tok.keyword &&
+              "font-semibold text-primary underline decoration-primary/50 decoration-dotted underline-offset-4 hover:decoration-solid",
+            marked && "bg-[hsl(var(--highlight)/0.45)]",
+            active && "bg-[hsl(var(--highlight))] text-foreground decoration-solid"
+          )}
+        >
+          {piece}
+        </span>
+      );
+    }
+    return out;
+  }
+
+  /** Al soltar la selección dentro del texto, se ofrece subrayarla. */
+  function handleSelectionEnd() {
+    setTimeout(() => {
+      const sel = window.getSelection();
+      const area = textScrollRef.current;
+      if (!sel || sel.isCollapsed || !area || sel.rangeCount === 0) {
+        setSelBar(null);
+        return;
+      }
+      const range = sel.getRangeAt(0);
+      if (!area.contains(range.commonAncestorContainer)) {
+        setSelBar(null);
+        return;
+      }
+      const a = absoluteOffset(sel.anchorNode!, sel.anchorOffset);
+      const b = absoluteOffset(sel.focusNode!, sel.focusOffset);
+      if (a == null || b == null || a === b) {
+        setSelBar(null);
+        return;
+      }
+      const r = range.getBoundingClientRect();
+      setSelBar({
+        x: r.left + r.width / 2,
+        y: r.top - 10,
+        from: Math.min(a, b),
+        to: Math.max(a, b),
+      });
+    }, 0);
+  }
+
+  function addMark(from: number, to: number) {
+    setMarks((prev) => [...prev, { from, to }]);
+    setSelBar(null);
+    window.getSelection()?.removeAllRanges();
+  }
+
+  function removeMarks(from: number, to: number) {
+    setMarks((prev) => prev.filter((m) => m.to <= from || m.from >= to));
+    setSelBar(null);
+    window.getSelection()?.removeAllRanges();
   }
 
   function toggleReveal(word: string) {
@@ -628,25 +647,15 @@ export function ReadingView({
     });
   }
 
-  /** Sinónimo y significado en español de una palabra, si existen en el catálogo. */
-  function vocabInfo(word: string): { synonym?: string; spanish?: string } | null {
-    if (useDictionary) {
-      const e = dictionary[word];
-      return e ? { synonym: e.synonym, spanish: e.spanish } : null;
-    }
-    const k = keywordMap.get(word);
-    return k ? { synonym: k.synonym, spanish: k.spanish } : null;
-  }
-
   /**
-   * Lista de palabras del rango: cada una con su sinónimo a la vista y el
-   * significado en español censurado hasta que el usuario lo descubre.
+   * Lista de palabras del rango: palabra, sinónimo a la vista y significado en
+   * español censurado hasta que el usuario lo descubre.
    */
   function renderVocabStrip(from: number, to: number, heading: string) {
     const items = new Map<string, { token: Token; synonym?: string; spanish?: string }>();
     for (const t of tokens) {
       if (!t.keyword || t.start < from || t.end > to || items.has(t.word)) continue;
-      const info = vocabInfo(t.word);
+      const info = localInfo(t.word);
       if (!info) continue;
       items.set(t.word, { token: t, ...info });
     }
@@ -667,7 +676,10 @@ export function ReadingView({
                 <div className="min-w-0">
                   <button
                     type="button"
-                    onClick={() => handleWord(item.token)}
+                    onClick={(e) => {
+                      const el = e.currentTarget;
+                      handleWord(item.token, el);
+                    }}
                     className="font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                   >
                     {item.token.raw}
@@ -706,153 +718,144 @@ export function ReadingView({
     setProgress(max > 0 ? Math.min(1, el.scrollTop / max) : 0);
   }
 
-  /**
-   * Panel con la palabra seleccionada (o una pista si aún no se elige nada).
-   * En pantallas anchas vive en una columna lateral propia.
-   */
-  function renderWordPanel({ side }: { side: boolean }) {
-    return (
+  /** Burbuja junto a la palabra: traducción censurada arriba, sinónimo debajo. */
+  function renderBubble() {
+    if (!bubble || !selected || typeof document === "undefined") return null;
+    const half = BUBBLE_HALF_WIDTH;
+    const vw = window.innerWidth;
+    const x = Math.min(Math.max(bubble.x, half + 12), vw - half - 12);
+    const shownSpanish = bubbleRevealed;
+    return createPortal(
       <div
-        ref={panelRef}
-        role={side ? "region" : "dialog"}
-        aria-label="Significado de la palabra"
-        aria-live="polite"
-        className={cn(
-          side
-            ? "scroll-fina border-t px-5 pb-6 pt-4 sm:px-6 xl:min-h-0 xl:w-80 xl:shrink-0 xl:overflow-y-auto xl:border-l xl:border-t-0 xl:px-6 xl:pb-6"
-            : "animate-fade-in-up fixed inset-x-0 bottom-0 z-[70] max-h-[62dvh] overflow-y-auto rounded-t-2xl border-t bg-background px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 shadow-[0_-16px_40px_-18px_hsl(var(--foreground)/0.45)] sm:bottom-6 sm:left-1/2 sm:w-[30rem] sm:-translate-x-1/2 sm:rounded-2xl sm:border sm:pb-5"
-        )}
+        data-word-bubble
+        role="dialog"
+        aria-label={`Significado de ${selected.word}`}
+        className="animate-fade-in-up fixed z-[80] w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border bg-popover p-3.5 text-popover-foreground shadow-xl"
+        style={{
+          left: x,
+          top: bubble.y,
+          transform: bubble.below ? "translate(-50%, 0)" : "translate(-50%, -100%)",
+        }}
       >
-        {!side && (
-          <div className="mb-2 flex items-center justify-between">
-            <span className="mx-auto h-1 w-10 rounded-full bg-border sm:hidden" aria-hidden />
-            <button
-              type="button"
-              onClick={() => setSelected(null)}
-              aria-label="Cerrar"
-              className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <X className="h-4 w-4" aria-hidden />
-            </button>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="truncate text-sm font-semibold text-primary">{selected.word}</span>
+          <button
+            type="button"
+            onClick={() => setBubble(null)}
+            aria-label="Cerrar"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        </div>
+
+        {selected.loading ? (
+          <p className="text-sm text-muted-foreground">Buscando el significado…</p>
+        ) : selected.missing ? (
+          <p className="text-sm text-muted-foreground">
+            No encontramos un significado para «{selected.word}».
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {selected.spanish ? (
+              <button
+                type="button"
+                onClick={() => setBubbleRevealed((v) => !v)}
+                aria-pressed={shownSpanish}
+                className="block w-full rounded-lg bg-muted/60 px-3 py-2 text-left"
+              >
+                <span
+                  className={cn(
+                    "block text-base font-semibold",
+                    !shownSpanish && "select-none blur-[5px]"
+                  )}
+                >
+                  {selected.spanish}
+                </span>
+                <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+                  {shownSpanish ? "ocultar traducción" : "toca para ver en español"}
+                </span>
+              </button>
+            ) : (
+              <p className="text-xs text-muted-foreground">Sin traducción disponible.</p>
+            )}
+            {selected.synonym && (
+              <p className="text-sm">
+                <span className="text-muted-foreground">≈ </span>
+                {selected.synonym}
+              </p>
+            )}
+            {selected.definition && (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {selected.definition}
+              </p>
+            )}
+            {selected.translation && (
+              <p className="text-xs italic">
+                {renderTranslation(selected.translation, selected.word)}
+              </p>
+            )}
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={hearWord}
+                disabled={!hasSpeech}
+                aria-label={`Escuchar ${selected.word}`}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border text-muted-foreground transition-colors hover:text-primary disabled:opacity-40"
+              >
+                <Volume2 className="h-4 w-4" aria-hidden />
+              </button>
+              {saved === selected.word ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                  <Check className="h-3.5 w-3.5" aria-hidden /> Guardada
+                </span>
+              ) : (
+                <Button
+                  size="sm"
+                  className="h-8 rounded-full px-3 text-xs"
+                  onClick={() => saveWord(selected)}
+                >
+                  <BookmarkPlus aria-hidden />
+                  Guardar
+                </Button>
+              )}
+            </div>
           </div>
         )}
-        {selected ? (
-          <Card className="animate-fade-in-up border-l-2 border-l-primary bg-muted/30">
-            <CardContent className="space-y-3 p-5">
-              {selected.loading ? (
-                <>
-                  <h4 className="text-xl font-bold">{selected.word}</h4>
-                  <p className="text-sm text-muted-foreground">
-                    Buscando el significado de «{selected.word}»…
-                  </p>
-                </>
-              ) : selected.missing ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="text-xl font-bold">{selected.word}</h4>
-                    <HearWordButton
-                      word={selected.word}
-                      onClick={hearWord}
-                      disabled={!hasSpeech}
-                    />
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    No encontramos un significado para «{selected.word}».
-                    Revisa que esté bien escrita.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="text-xl font-bold">{selected.word}</h4>
-                    <HearWordButton
-                      word={selected.word}
-                      onClick={hearWord}
-                      disabled={!hasSpeech}
-                    />
-                    {selected.synonym && (
-                      <Badge variant="secondary" className="font-normal">
-                        ≈ {selected.synonym}
-                      </Badge>
-                    )}
-                  </div>
-                  {selected.definition && (
-                    <p className="text-sm">
-                      <span className="text-muted-foreground">
-                        Definición (en inglés):{" "}
-                      </span>
-                      {selected.definition}
-                    </p>
-                  )}
-                  {selected.translation && (
-                    <p>
-                      <span className="text-sm text-muted-foreground">
-                        Oración traducida:{" "}
-                      </span>
-                      <span className="italic">
-                        {renderTranslation(selected.translation, selected.word)}
-                      </span>
-                    </p>
-                  )}
-                  {selected.sentence && (
-                    <p className="text-sm italic text-muted-foreground">
-                      Oración de origen: “{selected.sentence}”
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    {selected.spanish && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="rounded-full"
-                        onClick={() => setShowSpanish((v) => !v)}
-                      >
-                        {showSpanish ? (
-                          <EyeOff aria-hidden />
-                        ) : (
-                          <Eye aria-hidden />
-                        )}
-                        {showSpanish ? "Ocultar en español" : "Ver en español"}
-                      </Button>
-                    )}
-                    {saved === selected.word ? (
-                      <Button size="sm" variant="secondary" className="rounded-full" disabled>
-                        <Check aria-hidden />
-                        Guardada
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        className="rounded-full"
-                        onClick={() => saveWord(selected)}
-                      >
-                        <BookmarkPlus aria-hidden />
-                        Guardar en mi lista
-                      </Button>
-                    )}
-                  </div>
-                  {showSpanish && selected.spanish && (
-                    <p className="text-sm">
-                      <span className="text-muted-foreground">
-                        En español:{" "}
-                      </span>
-                      {selected.spanish}
-                    </p>
-                  )}
-                </>
-              )}
-            </CardContent>
-          </Card>
+      </div>,
+      document.body
+    );
+  }
+
+  /** Barra flotante para subrayar la selección (o quitar el subrayado). */
+  function renderSelectionBar() {
+    if (!selBar || typeof document === "undefined") return null;
+    const overlaps = marks.some((m) => m.from < selBar.to && m.to > selBar.from);
+    return createPortal(
+      <div
+        data-sel-bar
+        className="animate-fade-in-up fixed z-[80] flex -translate-x-1/2 -translate-y-full items-center gap-1 rounded-full border bg-popover p-1 shadow-lg"
+        style={{ left: selBar.x, top: selBar.y }}
+      >
+        {overlaps ? (
+          <button
+            type="button"
+            onClick={() => removeMarks(selBar.from, selBar.to)}
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium hover:bg-accent"
+          >
+            <Eraser className="h-3.5 w-3.5" aria-hidden /> Quitar subrayado
+          </button>
         ) : (
-          side && (
-            <p className="hidden items-start gap-2 text-sm leading-relaxed text-muted-foreground xl:flex">
-              <Hand className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(var(--rosa))]" aria-hidden />
-              Toca una palabra resaltada para ver su definición, sinónimo y
-              traducción, escucharla o guardarla en tu lista.
-            </p>
-          )
+          <button
+            type="button"
+            onClick={() => addMark(selBar.from, selBar.to)}
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium hover:bg-accent"
+          >
+            <Highlighter className="h-3.5 w-3.5" aria-hidden /> Subrayar
+          </button>
         )}
-      </div>
+      </div>,
+      document.body
     );
   }
 
@@ -960,14 +963,12 @@ export function ReadingView({
     );
   }
 
-  function renderCard(heightClass: string, wide: boolean) {
+  function renderCard(heightClass: string) {
+    const frame = isLibro
+      ? "flex flex-col overflow-hidden rounded-none border-0 bg-transparent shadow-none"
+      : "animate-fade-in-up flex flex-col overflow-hidden";
     return (
-      <Card
-        className={cn(
-          "animate-fade-in-up flex flex-col overflow-hidden",
-          heightClass
-        )}
-      >
+      <Card className={cn(frame, heightClass)}>
         {/* Barra de progreso de lectura */}
         <div
           className="h-1 w-full shrink-0 bg-muted"
@@ -983,24 +984,41 @@ export function ReadingView({
           />
         </div>
 
-        <div className="space-y-2 border-b px-5 py-4 sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
-            {badges.map((b, i) => (
-              <Badge
-                key={b}
-                variant={i === 0 ? "default" : i === 1 ? "secondary" : "outline"}
-              >
-                {b}
-              </Badge>
-            ))}
-          </div>
-          <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+        <div
+          className={cn(
+            "space-y-2 border-b px-5 py-4 sm:px-6",
+            isLibro && "mx-auto w-full max-w-[66ch] border-0 px-0 pb-3 pt-6 text-center sm:px-0"
+          )}
+        >
+          {!isLibro && (
+            <div className="flex flex-wrap items-center gap-2">
+              {badges.map((b, i) => (
+                <Badge
+                  key={b}
+                  variant={i === 0 ? "default" : i === 1 ? "secondary" : "outline"}
+                >
+                  {b}
+                </Badge>
+              ))}
+            </div>
+          )}
+          <h2
+            className={cn(
+              "text-xl font-bold tracking-tight sm:text-2xl",
+              isLibro && "font-serif text-2xl font-semibold tracking-normal sm:text-3xl"
+            )}
+          >
             {title}
           </h2>
           {description ? (
             <p className="text-sm text-muted-foreground">{description}</p>
           ) : null}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-1 text-sm text-muted-foreground">
+          <div
+            className={cn(
+              "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-1 text-sm text-muted-foreground",
+              isLibro && "justify-center"
+            )}
+          >
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span className="inline-flex items-center gap-1.5">
                 <Type className="h-3.5 w-3.5" aria-hidden />
@@ -1011,15 +1029,22 @@ export function ReadingView({
                 {readingMinutes} min de lectura
               </span>
             </div>
-            <div className="relative flex items-center gap-2">
-              {renderAaButton()}
-              {renderModeToggle()}
-            </div>
+            {!isLibro && (
+              <div className="relative flex items-center gap-2">
+                {renderAaButton()}
+                {renderModeToggle()}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Barra de audio y ajustes */}
-        <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5 sm:px-5">
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5 sm:px-5",
+            isLibro && "mx-auto w-full max-w-[66ch] border-0 bg-transparent px-0"
+          )}
+        >
           <Button
             onClick={handlePlay}
             disabled={!hasSpeech}
@@ -1036,53 +1061,14 @@ export function ReadingView({
             )}
             {playing ? (paused ? "Reanudar" : "Pausar") : isBlockMode ? "Escuchar bloque" : "Escuchar"}
           </Button>
-          <div
-            role="group"
-            aria-label="Tipo de voz"
-            className="flex items-center gap-0.5 rounded-full border bg-background/70 p-0.5"
-          >
-            {(
-              [
-                { id: "estandar", label: "Estándar" },
-                { id: "natural", label: "Natural" },
-              ] as { id: VoiceMode; label: string }[]
-            ).map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                aria-pressed={voice === v.id}
-                disabled={v.id === "natural" && !neuralSupported()}
-                onClick={() => changeVoice(v.id)}
-                title={
-                  v.id === "natural"
-                    ? "Voz natural (Kokoro). La primera vez descarga unos 90 MB y después queda en caché."
-                    : "Voz del navegador"
-                }
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
-                  voice === v.id
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {v.label}
-              </button>
-            ))}
-          </div>
           {playing && (
-            <Button
-              variant="outline"
-              className="rounded-full"
-              onClick={handleStop}
-            >
+            <Button variant="outline" className="rounded-full" onClick={handleStop}>
               <Square aria-hidden />
               Detener
             </Button>
           )}
           <div className="flex min-w-40 flex-1 items-center gap-2 px-1 sm:min-w-56">
-            <span className="whitespace-nowrap text-sm text-muted-foreground">
-              Velocidad
-            </span>
+            <span className="whitespace-nowrap text-sm text-muted-foreground">Velocidad</span>
             <Slider
               value={rate}
               min={0.5}
@@ -1136,14 +1122,18 @@ export function ReadingView({
             {immersive ? "Salir" : "Pantalla completa"}
           </button>
         </div>
-        {voice === "natural" && neuralStatus === "loading" && (
-          <p className="border-b bg-muted/20 px-5 py-2 text-sm text-muted-foreground">
-            Descargando la voz natural: {neuralProgress}%. Solo pasa la primera vez.
-          </p>
+
+        {/* Aviso de voz: sin una voz en inglés la lectura se entrecorta */}
+        {englishVoice === null && hasSpeech && (
+          <div className="border-b bg-[hsl(var(--highlight)/0.18)] px-5 py-2.5 text-sm">
+            Tu navegador no tiene una voz en inglés instalada, así que la lectura usa una
+            voz en otro idioma y suena palabra por palabra. Instala una voz en inglés en
+            los ajustes de voz de tu sistema y recarga la página.
+          </div>
         )}
-        {voiceError && (
-          <p className="border-b bg-muted/20 px-5 py-2 text-sm text-destructive">
-            {voiceError}
+        {englishVoice && (
+          <p className="px-5 pt-1.5 text-[11px] text-muted-foreground">
+            Voz en inglés: {englishVoice}
           </p>
         )}
         {!hasSpeech && (
@@ -1152,82 +1142,76 @@ export function ReadingView({
           </p>
         )}
 
-        {/* Texto (y columna lateral en pantallas anchas) */}
+        {/* Texto, lista de palabras y navegación por bloques */}
         <CardContent className="flex min-h-0 flex-1 flex-col px-0 py-0">
-          <div
-            className={cn(
-              "flex min-h-0 flex-1 flex-col",
-              wide && "xl:flex-row"
-            )}
-          >
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <div
-                ref={textScrollRef}
-                onScroll={handleTextScroll}
-                style={{
-                  backgroundColor: READER_THEMES[readerTheme].bg,
-                  color: READER_THEMES[readerTheme].fg,
-                  fontFamily:
-                    readerFont === "sans"
-                      ? "var(--font-inter), system-ui, sans-serif"
-                      : "Georgia, 'Times New Roman', serif",
-                }}
-                className="scroll-fina min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8 xl:px-10"
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div
+              ref={textScrollRef}
+              onScroll={handleTextScroll}
+              onPointerUp={handleSelectionEnd}
+              onKeyUp={handleSelectionEnd}
+              style={{
+                backgroundColor: READER_THEMES[readerTheme].bg,
+                color: READER_THEMES[readerTheme].fg,
+                fontFamily:
+                  readerFont === "sans"
+                    ? "var(--font-inter), system-ui, sans-serif"
+                    : "Georgia, 'Times New Roman', serif",
+              }}
+              className="scroll-fina min-h-0 flex-1 overflow-y-auto px-5 py-8 sm:px-8 xl:px-10"
+            >
+              <p
+                className={cn(
+                  "mx-auto max-w-[66ch] leading-[1.8] text-pretty whitespace-pre-line transition-[font-size] duration-200",
+                  fontScale === 0 && "text-[1.05rem]",
+                  fontScale === 1 && "text-[1.15rem] sm:text-xl",
+                  fontScale === 2 && "text-xl sm:text-[1.6rem] sm:leading-[1.7]"
+                )}
               >
-                <p
-                  className={cn(
-                    "mx-auto max-w-[62ch] leading-[1.75] text-pretty whitespace-pre-line transition-[font-size] duration-200",
-                    fontScale === 0 && "text-[1.02rem]",
-                    fontScale === 1 && "text-[1.125rem] sm:text-xl",
-                    fontScale === 2 && "text-xl sm:text-[1.6rem] sm:leading-[1.7]"
-                  )}
-                >
-                  {isBlockMode
-                    ? renderRange(currentBlock.start, currentBlock.end)
-                    : renderRange(0, text.length)}
-                </p>
-              </div>
-
-              {isBlockMode
-                ? renderVocabStrip(currentBlock.start, currentBlock.end, "En este bloque")
-                : renderVocabStrip(0, text.length, "Palabras de la lectura")}
-
-              {/* Navegación por bloques: entiendes el bloque, pasas al siguiente */}
-              {isBlockMode && (
-                <div className="flex items-center justify-between gap-3 border-t bg-background/90 px-4 py-3 backdrop-blur sm:px-6">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={goPrev}
-                    disabled={safeIndex === 0}
-                    aria-label="Bloque anterior"
-                  >
-                    <ChevronLeft aria-hidden />
-                    <span className="hidden sm:inline">Anterior</span>
-                  </Button>
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    Bloque {safeIndex + 1} de {blocks.length}
-                  </span>
-                  {isLastBlock ? (
-                    <Button size="sm" className="rounded-full" onClick={goNext}>
-                      <RotateCcw aria-hidden />
-                      Volver al inicio
-                    </Button>
-                  ) : (
-                    <Button size="sm" className="rounded-full" onClick={goNext}>
-                      <Check aria-hidden />
-                      Entendido, siguiente
-                      <ArrowRight aria-hidden />
-                    </Button>
-                  )}
-                </div>
-              )}
+                {isBlockMode
+                  ? renderRange(currentBlock.start, currentBlock.end)
+                  : renderRange(0, text.length)}
+              </p>
             </div>
-            {wide
-              ? renderWordPanel({ side: true })
-              : selected && renderWordPanel({ side: false })}
+
+            {isBlockMode
+              ? renderVocabStrip(currentBlock.start, currentBlock.end, "En este bloque")
+              : renderVocabStrip(0, text.length, "Palabras de la lectura")}
+
+            {/* Navegación por bloques: entiendes el bloque, pasas al siguiente */}
+            {isBlockMode && (
+              <div className="flex items-center justify-between gap-3 border-t bg-background/90 px-4 py-3 backdrop-blur sm:px-6">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={goPrev}
+                  disabled={safeIndex === 0}
+                  aria-label="Bloque anterior"
+                >
+                  <ChevronLeft aria-hidden />
+                  <span className="hidden sm:inline">Anterior</span>
+                </Button>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  Bloque {safeIndex + 1} de {blocks.length}
+                </span>
+                {isLastBlock ? (
+                  <Button size="sm" className="rounded-full" onClick={goNext}>
+                    <RotateCcw aria-hidden />
+                    Volver al inicio
+                  </Button>
+                ) : (
+                  <Button size="sm" className="rounded-full" onClick={goNext}>
+                    <Check aria-hidden />
+                    Entendido, siguiente
+                    <ArrowRight aria-hidden />
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         </CardContent>
+        {renderBubble()}
+        {renderSelectionBar()}
       </Card>
     );
   }
@@ -1246,13 +1230,14 @@ export function ReadingView({
           aria-label="Lectura en pantalla completa"
         >
           <div className="mx-auto flex h-dvh w-full max-w-3xl flex-col px-3 pb-3 pt-3 sm:px-6 sm:pt-8">
-            {renderCard("min-h-0 flex-1", false)}
+            {renderCard("min-h-0 flex-1")}
           </div>
         </div>
       ) : (
         renderCard(
-          "min-h-[calc(100dvh-13rem)] sm:min-h-[calc(100dvh-14rem)]",
-          true
+          isLibro
+            ? "min-h-[calc(100dvh-8rem)]"
+            : "min-h-[calc(100dvh-13rem)] sm:min-h-[calc(100dvh-14rem)]"
         )
       )}
     </div>

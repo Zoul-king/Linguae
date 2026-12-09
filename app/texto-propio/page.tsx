@@ -639,6 +639,7 @@ export default function TextoPropioPage() {
           description="Toca cualquier palabra para consultarla en el catálogo local."
           text={text}
           source="Texto propio"
+          variant="libro"
           useDictionary
         />
       )}

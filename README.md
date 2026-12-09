@@ -42,8 +42,9 @@ Los componentes base (`button`, `card`, `input`, `select`, etc.) siguen el estil
 - [x] Guardar palabras en una lista personal, con su oración de origen y la fecha.
 - [x] Página aparte (`/lista`) para revisar la lista personal, con aviso de que vive solo en este navegador.
 - [x] Entrada de texto propio, pegado o en PDF (`/texto-propio`), con vista previa antes de leerlo. Sin ajuste de nivel y sin traducción con hueco (no hay IA que la genere).
-- [x] Lectura en voz alta con pausa, reanudar y velocidad.
-- [x] Voz natural opcional (Kokoro-82M, Apache 2.0) que corre en el navegador. La primera vez descarga unos 90 MB desde Hugging Face y queda en caché. Si no carga, se usa la voz del sistema.
+- [x] Lectura en voz alta con pausa, reanudar y velocidad. Si el navegador no tiene una voz en inglés, la app lo avisa.
+- [x] Subrayado de texto: selecciona un trozo y pulsa «Subrayar».
+- [x] Burbuja al tocar cualquier palabra: traducción al español censurada hasta tocarla, sinónimo y guardado.
 - [x] Modo claro y oscuro.
 - [x] Interfaz en español de México.
 
@@ -121,7 +122,6 @@ No hay variables de entorno ni base de datos en esta versión.
 
 ## Advertencias conocidas (diseñadas así)
 
-- La voz natural se carga desde jsDelivr (versión fijada, `kokoro-js@1.2.1`) y no pasa por el empaquetador. Su resaltado es por fragmento de frase, no por palabra.
 
 - La búsqueda de palabras que no están en el catálogo usa dictionaryapi.dev y MyMemory, dos servicios externos sin cuenta. Si no hay conexión o el servicio falla, la app lo indica y sigue funcionando con el catálogo local.
 

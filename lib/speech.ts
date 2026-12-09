@@ -347,3 +347,14 @@ export function resumeSpeech(): void {
 export function stopSpeech(): void {
   if (speechSupported()) window.speechSynthesis.cancel();
 }
+
+/**
+ * Nombre de la voz en inglés que se usará, o null si el navegador no tiene
+ * ninguna instalada. Sin voz en inglés, el motor lee con una voz en otro
+ * idioma y el resultado suena palabra por palabra.
+ */
+export async function detectEnglishVoice(): Promise<string | null> {
+  if (!speechSupported()) return null;
+  await waitForVoices(1500);
+  return getEnglishVoice()?.name ?? null;
+}
