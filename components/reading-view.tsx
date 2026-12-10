@@ -330,6 +330,8 @@ export function ReadingView({
   const [voiceNames, setVoiceNames] = React.useState<string[]>([]);
   const [checkingVoices, setCheckingVoices] = React.useState(false);
   const [playing, setPlaying] = React.useState(false);
+  /** true si el navegador no reprodujo la voz ni tras reintentar. */
+  const [voiceStalled, setVoiceStalled] = React.useState(false);
   const [paused, setPaused] = React.useState(false);
   const [rate, setRate] = React.useState(1);
   /** Tamaño de letra del texto: 0 normal, 1 grande, 2 muy grande. */
@@ -461,7 +463,14 @@ export function ReadingView({
   /** Lee desde un carácter hasta el final del bloque (o del texto en modo completo). */
   function speakFrom(from: number) {
     setSpokenPos(from);
+    setVoiceStalled(false);
     speak({
+      onStalled: () => {
+        setVoiceStalled(true);
+        setPlaying(false);
+        setPaused(false);
+        setBoundary(null);
+      },
       text,
       rate,
       fromIndex: from,
@@ -1210,6 +1219,11 @@ export function ReadingView({
           </div>
         </div>
 
+        {voiceStalled && (
+          <p role="alert" className="border-b px-5 py-2 text-sm text-destructive">
+            El navegador no reprodujo la voz. Revisa el volumen del equipo y que la voz en inglés esté instalada.
+          </p>
+        )}
         <div className="px-5 pt-2">{renderVoiceNotice()}</div>
         {!hasSpeech && (
           <p className="border-b bg-muted/20 px-5 py-2 text-sm text-destructive">
@@ -1533,6 +1547,11 @@ export function ReadingView({
           </div>
         </div>
 
+        {voiceStalled && (
+          <p role="alert" className="px-5 pt-3 text-xs text-destructive">
+            El navegador no reprodujo la voz. Revisa el volumen del equipo y que la voz en inglés esté instalada.
+          </p>
+        )}
         {englishVoice === null && hasSpeech && (
           <p className="px-5 pt-3 text-xs opacity-70">
             Falta una voz en inglés: la lectura suena entrecortada.{" "}

@@ -125,7 +125,7 @@ export default function TextoPropioPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-xs flex-col gap-3 pt-6 sm:max-w-sm sm:pt-12">
+    <div className="mx-auto flex w-full max-w-xs flex-col gap-3 pt-6 sm:max-w-sm md:max-w-md sm:pt-12">
       <h1 className="text-center text-lg font-semibold tracking-tight">Texto propio</h1>
 
       <Textarea

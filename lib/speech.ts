@@ -261,6 +261,8 @@ export interface SpeakOptions {
   fromIndex?: number;
   /** Índice donde termina la lectura (para leer solo un bloque). */
   toIndex?: number;
+  /** Se llama si el navegador no empieza a hablar, aun después de reintentar. */
+  onStalled?: () => void;
   /** Se dispara con el índice absoluto del carácter donde va la voz. */
   onBoundary?: (absoluteIndex: number) => void;
   onEnd?: () => void;
@@ -279,12 +281,15 @@ export function speak({
   toIndex,
   onBoundary,
   onEnd,
+  onStalled,
 }: SpeakOptions): void {
   if (!speechSupported()) return;
   const synth = window.speechSynthesis;
   session++;
   const mySession = session;
-  synth.cancel();
+  // Cancelar algo que no suena es innecesario y, en Chrome, puede hacer que la
+  // siguiente orden se pierda: solo se cancela si hay algo pendiente.
+  if (synth.speaking || synth.pending) synth.cancel();
   // Una pausa anterior puede dejar el motor en pausa: se libera antes de hablar.
   if (synth.paused) synth.resume();
 
@@ -318,29 +323,51 @@ export function speak({
       onEnd?.();
     };
 
-    chunks.forEach((chunk, idx) => {
-      const utterance = new SpeechSynthesisUtterance(chunk.text);
-      // El idioma se fija SIEMPRE en en-US: incluso sin voz disponible, algunos
-      // navegadores eligen una voz en-US por el idioma de la utterance.
-      utterance.lang = "en-US";
-      if (voice) {
-        utterance.voice = voice;
-      }
-      utterance.rate = rate;
+    let started = false;
+    const queue = () =>
+      chunks.forEach((chunk, idx) => {
+        const utterance = new SpeechSynthesisUtterance(chunk.text);
+        utterance.onstart = () => {
+          started = true;
+        };
+        // El idioma se fija SIEMPRE en en-US: incluso sin voz disponible, algunos
+        // navegadores eligen una voz en-US por el idioma de la utterance.
+        utterance.lang = "en-US";
+        if (voice) {
+          utterance.voice = voice;
+        }
+        utterance.rate = rate;
 
-      const offset = chunk.start;
-      // charIndex es relativo a la oración; se convierte a absoluto.
-      utterance.onboundary = (event) => {
-        if (mySession !== session) return;
-        onBoundary?.(offset + event.charIndex);
-      };
-      // onEnd/onerror al final de la ÚLTIMA oración termina la lectura.
-      if (idx === chunks.length - 1) {
-        utterance.onend = finish;
-        utterance.onerror = finish;
-      }
-      synth.speak(utterance);
-    });
+        const offset = chunk.start;
+        // charIndex es relativo a la oración; se convierte a absoluto.
+        utterance.onboundary = (event) => {
+          if (mySession !== session) return;
+          onBoundary?.(offset + event.charIndex);
+        };
+        // onEnd/onerror al final de la ÚLTIMA oración termina la lectura.
+        if (idx === chunks.length - 1) {
+          utterance.onend = finish;
+          utterance.onerror = finish;
+        }
+        synth.speak(utterance);
+      });
+
+    // Vigilancia: si en 1,2 s no empezó a sonar, se reintenta una vez y, si
+    // tampoco, se avisa a la pantalla.
+    const watch = (attempt: number) =>
+      setTimeout(() => {
+        if (mySession !== session || started) return;
+        if (attempt === 1) {
+          synth.cancel();
+          queue();
+          watch(2);
+        } else {
+          onStalled?.();
+        }
+      }, 1200);
+
+    queue();
+    watch(1);
   };
 
   // Nunca se espera: una espera asíncrona pierde el gesto del usuario y la

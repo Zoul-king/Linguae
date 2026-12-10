@@ -61,7 +61,7 @@ export default function ListaPage() {
   return (
     <div className="space-y-6">
       <section className="animate-fade-in-up space-y-2">
-        <h1 className="text-3xl font-bold tracking-tight">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
           Mi lista de palabras
         </h1>
         <p className="text-muted-foreground">
@@ -74,8 +74,7 @@ export default function ListaPage() {
           className="mt-0.5 h-4 w-4 shrink-0 text-[hsl(var(--oro))]"
           aria-hidden
         />
-        Tu lista vive solo en este navegador; si borras los datos o cambias de
-        equipo, se pierde.
+        Solo vive en este navegador. Si borras los datos, se pierde.
       </p>
 
       {words === undefined ? (
