@@ -3,37 +3,42 @@
 import * as React from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 
+/** Suscripción a los cambios de pantalla completa del navegador. */
+function subscribeFullscreen(onChange: () => void) {
+  document.addEventListener("fullscreenchange", onChange);
+  return () => document.removeEventListener("fullscreenchange", onChange);
+}
+
+const isFullscreen = () => Boolean(document.fullscreenElement);
+const noFullscreen = () => false;
+
 /**
  * Botón flotante de pantalla completa. Solo aparece en tablet y teléfono
  * (en escritorio no hace falta). Entrar y salir es el mismo botón.
  *
  * Donde el navegador no permite pantalla completa (iPhone de Safari), el
- * botón oculta el encabezado y los pies de página, que da el mismo efecto.
+ * botón oculta el encabezado y el pie, que da el mismo efecto.
  */
 export function FullscreenFab() {
-  const [active, setActive] = React.useState(false);
-  const [api, setApi] = React.useState(false);
-
-  React.useEffect(() => {
-    const supported = typeof document.documentElement.requestFullscreen === "function";
-    setApi(supported);
-    const sync = () => {
-      if (supported) setActive(Boolean(document.fullscreenElement));
-    };
-    document.addEventListener("fullscreenchange", sync);
-    return () => document.removeEventListener("fullscreenchange", sync);
-  }, []);
+  const nativeActive = React.useSyncExternalStore(
+    subscribeFullscreen,
+    isFullscreen,
+    noFullscreen
+  );
+  const [fallbackActive, setFallbackActive] = React.useState(false);
 
   function toggle() {
-    if (api) {
+    if (typeof document.documentElement.requestFullscreen === "function") {
       if (document.fullscreenElement) void document.exitFullscreen();
       else void document.documentElement.requestFullscreen();
       return;
     }
-    const next = !document.body.classList.contains("modo-inmersivo");
+    const next = !fallbackActive;
     document.body.classList.toggle("modo-inmersivo", next);
-    setActive(next);
+    setFallbackActive(next);
   }
+
+  const active = nativeActive || fallbackActive;
 
   return (
     <button

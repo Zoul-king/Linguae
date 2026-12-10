@@ -101,6 +101,9 @@ type MeasureId = keyof typeof MEASURES;
 /** Un párrafo por bloque. Solo se parte si el párrafo pasa de estos caracteres. */
 const MAX_BLOCK_SENTENCES = Number.POSITIVE_INFINITY;
 const MAX_BLOCK_CHARS = 700;
+/** Sin suscripciones: el valor del navegador no cambia durante la sesión. */
+const noopSubscribe = () => () => {};
+
 /** Mitad del ancho de la burbuja, para que no se salga de la pantalla. */
 const BUBBLE_HALF_WIDTH = 150;
 
@@ -318,7 +321,7 @@ export function ReadingView({
   } | null>(null);
   const [bubbleRevealed, setBubbleRevealed] = React.useState(false);
   const [saved, setSaved] = React.useState<string | null>(null);
-  const [hasSpeech, setHasSpeech] = React.useState(true);
+  const hasSpeech = React.useSyncExternalStore(noopSubscribe, speechSupported, () => false);
   /** Nombre de la voz en inglés, null si no hay ninguna instalada. */
   const [englishVoice, setEnglishVoice] = React.useState<string | null | undefined>(
     undefined
@@ -346,7 +349,11 @@ export function ReadingView({
   const [measure, setMeasure] = React.useState<MeasureId>("medio");
   const [libroSettings, setLibroSettings] = React.useState(false);
   /** Enlace a la configuración de voz del sistema (solo Windows, donde el enlace funciona). */
-  const [settingsHref, setSettingsHref] = React.useState<string | null>(null);
+  const settingsHref = React.useSyncExternalStore(
+    noopSubscribe,
+    () => (/Windows/i.test(navigator.userAgent) ? "ms-settings:speech" : null),
+    () => null
+  );
   /** Subrayados de esta lectura (viven en la página; se pierden al recargar). */
   const [marks, setMarks] = React.useState<Mark[]>([]);
   /** Barra flotante que aparece al seleccionar texto para subrayar. */
@@ -377,53 +384,27 @@ export function ReadingView({
   );
 
   React.useEffect(() => {
-    setHasSpeech(speechSupported());
-    if (/Windows/i.test(navigator.userAgent)) {
-      setSettingsHref("ms-settings:speech");
-    }
-    void checkVoices();
+    let alive = true;
+    void detectVoices().then((info) => {
+      if (!alive) return;
+      setEnglishVoice(info.english);
+      setVoiceNames(info.all);
+    });
     return () => {
+      alive = false;
       stopSpeech();
     };
   }, []);
 
-  async function checkVoices() {
+  /** Vuelve a leer las voces del navegador (botón «Volver a comprobar»). */
+  function checkVoices() {
     setCheckingVoices(true);
-    const info = await detectVoices();
-    setEnglishVoice(info.english);
-    setVoiceNames(info.all);
-    setCheckingVoices(false);
+    void detectVoices().then((info) => {
+      setEnglishVoice(info.english);
+      setVoiceNames(info.all);
+      setCheckingVoices(false);
+    });
   }
-
-  // Al cambiar de texto se reinicia todo: selección, voz, bloque, subrayados.
-  React.useEffect(() => {
-    setSelected(null);
-    setBubble(null);
-    setSelBar(null);
-    setSaved(null);
-    setPlaying(false);
-    setPaused(false);
-    setBoundary(null);
-    setSpokenPos(0);
-    setProgress(0);
-    setBlockIndex(0);
-    setSpokenPos(0);
-    setRevealed(new Set());
-    setMarks([]);
-    stopSpeech();
-  }, [text]);
-
-  // Al cambiar de bloque o de modo se detiene la voz y se sube al inicio del texto.
-  React.useEffect(() => {
-    stopSpeech();
-    setPlaying(false);
-    setPaused(false);
-    setBoundary(null);
-    setSelected(null);
-    setBubble(null);
-    setSaved(null);
-    textScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-  }, [safeIndex, mode]);
 
   // Escape cierra la burbuja o la barra de subrayado; un clic fuera también.
   React.useEffect(() => {
@@ -555,12 +536,32 @@ export function ReadingView({
     );
   }
 
+  /** Detiene la voz, cierra lo abierto y sube al inicio del texto al cambiar de párrafo o de modo. */
+  function resetPosition() {
+    stopSpeech();
+    setPlaying(false);
+    setPaused(false);
+    setBoundary(null);
+    setSelected(null);
+    setBubble(null);
+    setSaved(null);
+    textScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function goPrev() {
+    resetPosition();
     setBlockIndex(Math.max(0, safeIndex - 1));
   }
 
   function goNext() {
+    resetPosition();
     setBlockIndex(isLastBlock ? 0 : safeIndex + 1);
+  }
+
+  function chooseMode(next: ReadMode) {
+    if (next === mode) return;
+    resetPosition();
+    setMode(next);
   }
 
   /** Sinónimo y significado en español de una palabra, si existen en el catálogo. */
@@ -987,7 +988,7 @@ export function ReadingView({
           <button
             key={o.id}
             type="button"
-            onClick={() => setMode(o.id)}
+            onClick={() => chooseMode(o.id)}
             aria-pressed={mode === o.id}
             className={cn(
               "rounded-md px-3 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -1600,7 +1601,7 @@ export function ReadingView({
           <button
             key={o.id}
             type="button"
-            onClick={() => setMode(o.id)}
+            onClick={() => chooseMode(o.id)}
             aria-pressed={mode === o.id}
             className={cn(
               "rounded px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

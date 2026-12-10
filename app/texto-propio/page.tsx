@@ -67,6 +67,8 @@ export default function TextoPropioPage() {
   const [reading, setReading] = React.useState(false);
   const [extracting, setExtracting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  /** Cambia cada vez que se abre un texto nuevo: reinicia la lectura por completo. */
+  const [readKey, setReadKey] = React.useState(0);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   /* Mientras se lee, la página se queda sin encabezado ni pie. */
@@ -99,6 +101,7 @@ export default function TextoPropioPage() {
         return;
       }
       setText(clean);
+      setReadKey((k) => k + 1);
       setReading(true);
     } catch {
       setError("No pudimos leer ese PDF. Revisa que no tenga contraseña.");
@@ -110,6 +113,7 @@ export default function TextoPropioPage() {
   if (reading) {
     return (
       <ReadingView
+        key={readKey}
         title="Tu texto"
         text={text}
         source="Texto propio"
@@ -154,7 +158,10 @@ export default function TextoPropioPage() {
       <Button
         size="sm"
         disabled={!text.trim()}
-        onClick={() => setReading(true)}
+        onClick={() => {
+          setReadKey((k) => k + 1);
+          setReading(true);
+        }}
         className="h-9 w-full"
       >
         Leer

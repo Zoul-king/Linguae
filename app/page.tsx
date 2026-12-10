@@ -517,16 +517,8 @@ function SelectionRow({
   iconClass: string;
 }) {
   return (
-    <li className="flex items-center gap-3">
-      <span
-        className={cn(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-          iconClass
-        )}
-        aria-hidden
-      >
-        <Icon className="h-4 w-4" />
-      </span>
+    <li className="flex items-start gap-3">
+      <Icon className={cn("mt-0.5 h-4 w-4 shrink-0 text-muted-foreground", iconClass)} aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="text-xs leading-none text-muted-foreground">{label}</p>
         <p
@@ -599,37 +591,37 @@ function PromptPanel({ sel }: { sel: Omit<Selection, "level" | "category"> & {
             icon={BarChart3}
             label="Nivel"
             value={sel.level ? `${sel.level} · ${LEVEL_LABELS[sel.level]}` : ""}
-            iconClass="bg-[hsl(var(--primary)/0.1)] text-primary"
+            iconClass="text-primary"
           />
           <SelectionRow
             icon={BookMarked}
             label="Práctica"
             value={sel.category ? CATEGORY_LABELS[sel.category] : ""}
-            iconClass="bg-[hsl(var(--maya)/0.1)] text-[hsl(var(--maya))]"
+            iconClass="text-[hsl(var(--maya))]"
           />
           <SelectionRow
             icon={Target}
             label={isGrammar ? "Punto de gramática" : "Tema de vocabulario"}
             value={sel.focus}
-            iconClass="bg-[hsl(var(--rosa)/0.1)] text-[hsl(var(--rosa))]"
+            iconClass="text-[hsl(var(--rosa))]"
           />
           <SelectionRow
             icon={Tag}
             label={isGrammar ? "Tema del texto" : "Tipo de vocabulario"}
             value={sel.extra}
-            iconClass="bg-[hsl(var(--oro)/0.14)] text-[hsl(var(--oro))]"
+            iconClass="text-[hsl(var(--oro))]"
           />
           <SelectionRow
             icon={Ruler}
             label="Extensión"
             value={`${length.label} (${length.words})`}
-            iconClass="bg-[hsl(var(--maya)/0.1)] text-[hsl(var(--maya))]"
+            iconClass="text-[hsl(var(--maya))]"
           />
           <SelectionRow
             icon={FileText}
             label="Formato"
             value={format.label}
-            iconClass="bg-[hsl(var(--rosa)/0.1)] text-[hsl(var(--rosa))]"
+            iconClass="text-[hsl(var(--rosa))]"
           />
         </ul>
 
@@ -1001,6 +993,7 @@ export default function HomePage() {
 
       {reading ? (
         <ReadingView
+          key={reading.id}
           title={reading.title}
           text={reading.text}
           source={reading.title}

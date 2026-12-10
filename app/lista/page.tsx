@@ -65,7 +65,7 @@ export default function ListaPage() {
           Mi lista de palabras
         </h1>
         <p className="text-muted-foreground">
-          Las palabras que guardas mientras lees, con su oración de origen.
+          Las palabras que guardas al leer.
         </p>
       </section>
 

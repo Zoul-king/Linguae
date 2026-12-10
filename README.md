@@ -6,8 +6,8 @@ Lecturas guiadas en inglés por nivel CEFR (A1–C2), con diccionario local, lis
 
 ## Stack tecnológico
 
-- **Next.js 14 con TypeScript** (App Router)
-- **Tailwind CSS** y componentes con el estilo de **shadcn/ui** (button, card, badge; los select/slider usan elementos nativos estilizados para no depender de Radix UI)
+- **Next.js 16 con React 19 y TypeScript** (App Router)
+- **Tailwind CSS** y componentes con el estilo de **shadcn/ui** (button, card, badge, input, label, select, textarea; sin Radix UI)
 - **Dexie (IndexedDB)** para la lista personal de palabras en el navegador
 - **pdf.js** (`pdfjs-dist`) para extraer texto de PDF dentro del navegador
 - **Web Speech API** (`speechSynthesis`) para la lectura en voz alta
@@ -93,6 +93,14 @@ Antes de subir cambios al contenido, corre:
 ```bash
 npm install
 npm run validate
+```
+
+Otros comandos útiles:
+
+```bash
+npm run lint        # ESLint (reglas de Next y de React)
+npm run typecheck   # TypeScript sin compilar
+npm run build       # build de producción
 ```
 
 El script (`scripts/validate-content.mjs`) comprueba que:
