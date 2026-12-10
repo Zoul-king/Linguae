@@ -111,7 +111,8 @@ function escapeRegExp(s: string) {
 /** Palabras del texto, en orden. `keywords` marca las que tienen entrada en el catálogo. */
 function tokenize(text: string, keywords: Set<string>): Token[] {
   const tokens: Token[] = [];
-  const re = /[A-Za-z][A-Za-z'’-]*/g;
+  // Letras Unicode: «Señora» y «Ríos» deben ser una sola palabra, no fragmentos.
+  const re = /\p{L}[\p{L}'’-]*/gu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     const raw = m[0];
@@ -289,7 +290,11 @@ export function ReadingView({
     () => new Map(keywords.map((k) => [k.word.toLowerCase(), k])),
     [keywords]
   );
-  const dictKeys = React.useMemo(() => new Set(Object.keys(dictionary)), []);
+  /** Palabras del diccionario que se resaltan en negritas en texto propio (las básicas no). */
+  const dictKeys = React.useMemo(
+    () => new Set(Object.keys(dictionary).filter((k) => !dictionary[k].basica)),
+    []
+  );
 
   const tokens = React.useMemo(
     () =>
@@ -560,11 +565,7 @@ export function ReadingView({
 
   /** Sinónimo y significado en español de una palabra, si existen en el catálogo. */
   function localInfo(word: string): { synonym?: string; spanish?: string } | null {
-    if (useDictionary) {
-      const e = dictionary[word];
-      return e ? { synonym: e.synonym, spanish: e.spanish } : null;
-    }
-    const k = keywordMap.get(word);
+    const k = keywordMap.get(word) ?? dictionary[word];
     return k ? { synonym: k.synonym, spanish: k.spanish } : null;
   }
 
@@ -609,12 +610,12 @@ export function ReadingView({
       void lookupRemote(token);
       return;
     }
-    const entry = useDictionary ? dictionary[token.word] : keywordMap.get(token.word);
+    const entry = keywordMap.get(token.word) ?? dictionary[token.word];
     setSelected({
       word: token.raw,
       synonym: info.synonym,
-      definition: entry && "definition" in entry ? entry.definition : undefined,
-      translation: entry && "translation" in entry ? entry.translation : undefined,
+      definition: entry?.definition,
+      translation: entry?.translation,
       spanish: info.spanish,
       sentence: sentenceWith(text, token.word),
     });

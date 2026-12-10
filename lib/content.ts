@@ -31,10 +31,12 @@ export interface Reading {
 
 /** Entrada del diccionario local (para lecturas y para texto propio). */
 export interface DictEntry {
-  synonym: string;
-  definition: string;
-  translation: string;
+  synonym?: string;
+  definition?: string;
+  translation?: string;
   spanish: string;
+  /** Palabra básica (artículos, pronombres, verbos comunes): se traduce, pero no se resalta en negritas. */
+  basica?: boolean;
 }
 
 interface ReadingsFile {

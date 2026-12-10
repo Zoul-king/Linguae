@@ -266,74 +266,90 @@ export interface SpeakOptions {
   onEnd?: () => void;
 }
 
-export async function speak({
+/**
+ * Lee el texto. La orden a speechSynthesis se da en el mismo turno del toque
+ * cuando las voces ya están cargadas: iOS y algunos Android solo aceptan la
+ * lectura si se pide dentro del gesto del usuario, y una espera asíncrona
+ * (como la de las voces) la deja sin sonido, sin ningún error.
+ */
+export function speak({
   text,
   rate = 1,
   fromIndex = 0,
   toIndex,
   onBoundary,
   onEnd,
-}: SpeakOptions): Promise<void> {
+}: SpeakOptions): void {
   if (!speechSupported()) return;
   const synth = window.speechSynthesis;
   session++;
   const mySession = session;
   synth.cancel();
+  // Una pausa anterior puede dejar el motor en pausa: se libera antes de hablar.
+  if (synth.paused) synth.resume();
 
-  // Esperar (hasta el tope) a que haya voces: garantiza acento de EE. UU.
-  const voices = await waitForVoices();
-  // Si mientras esperábamos empezó otra lectura, esta ya no importa.
-  if (mySession !== session) return;
-  let voice: SpeechSynthesisVoice | null = null;
-  let bestScore = -1;
-  for (const v of voices) {
-    const score = scoreUsVoice(v);
-    if (score > bestScore) {
-      voice = v;
-      bestScore = score;
+  const start = (voices: SpeechSynthesisVoice[]) => {
+    // Si mientras esperábamos empezó otra lectura, esta ya no importa.
+    if (mySession !== session) return;
+    let voice: SpeechSynthesisVoice | null = null;
+    let bestScore = -1;
+    for (const v of voices) {
+      const score = scoreUsVoice(v);
+      if (score > bestScore) {
+        voice = v;
+        bestScore = score;
+      }
     }
-  }
 
-  const limit = toIndex != null ? Math.min(toIndex, text.length) : text.length;
-  const chunks = groupChunks(
-    sentenceChunks(text.slice(0, limit), fromIndex),
-    text
-  );
-  if (chunks.length === 0) {
-    onEnd?.();
-    return;
-  }
+    const limit = toIndex != null ? Math.min(toIndex, text.length) : text.length;
+    const chunks = groupChunks(
+      sentenceChunks(text.slice(0, limit), fromIndex),
+      text
+    );
+    if (chunks.length === 0) {
+      onEnd?.();
+      return;
+    }
 
-  let finished = false;
-  const finish = () => {
-    if (finished || mySession !== session) return;
-    finished = true;
-    onEnd?.();
+    let finished = false;
+    const finish = () => {
+      if (finished || mySession !== session) return;
+      finished = true;
+      onEnd?.();
+    };
+
+    chunks.forEach((chunk, idx) => {
+      const utterance = new SpeechSynthesisUtterance(chunk.text);
+      // El idioma se fija SIEMPRE en en-US: incluso sin voz disponible, algunos
+      // navegadores eligen una voz en-US por el idioma de la utterance.
+      utterance.lang = "en-US";
+      if (voice) {
+        utterance.voice = voice;
+      }
+      utterance.rate = rate;
+
+      const offset = chunk.start;
+      // charIndex es relativo a la oración; se convierte a absoluto.
+      utterance.onboundary = (event) => {
+        if (mySession !== session) return;
+        onBoundary?.(offset + event.charIndex);
+      };
+      // onEnd/onerror al final de la ÚLTIMA oración termina la lectura.
+      if (idx === chunks.length - 1) {
+        utterance.onend = finish;
+        utterance.onerror = finish;
+      }
+      synth.speak(utterance);
+    });
   };
 
-  chunks.forEach((chunk, idx) => {
-    const utterance = new SpeechSynthesisUtterance(chunk.text);
-    // El idioma se fija SIEMPRE en en-US: incluso sin voz disponible, algunos
-    // navegadores eligen una voz en-US por el idioma de la utterance.
-    utterance.lang = "en-US";
-    if (voice) {
-      utterance.voice = voice;
-    }
-    utterance.rate = rate;
-
-    const offset = chunk.start;
-    // charIndex es relativo a la oración; se convierte a absoluto.
-    utterance.onboundary = (event) => {
-      if (mySession !== session) return;
-      onBoundary?.(offset + event.charIndex);
-    };
-    // onEnd/onerror al final de la ÚLTIMA oración termina la lectura.
-    if (idx === chunks.length - 1) {
-      utterance.onend = finish;
-      utterance.onerror = finish;
-    }
-    synth.speak(utterance);
-  });
+  const cached = refreshVoices();
+  if (cached.length > 0) {
+    start(cached);
+  } else {
+    // Sin voces cargadas aún: se espera (hasta el tope) y luego se habla.
+    void waitForVoices().then(start);
+  }
 }
 
 export function pauseSpeech(): void {
