@@ -343,13 +343,21 @@ export function speak({
     });
   };
 
-  const cached = refreshVoices();
-  if (cached.length > 0) {
-    start(cached);
-  } else {
-    // Sin voces cargadas aún: se espera (hasta el tope) y luego se habla.
-    void waitForVoices().then(start);
-  }
+  // Nunca se espera: una espera asíncrona pierde el gesto del usuario y la
+  // lectura queda muda. Si las voces aún no cargaron, el navegador elige una
+  // voz en inglés por el idioma en-US de la utterance.
+  start(refreshVoices());
+}
+
+/*
+ * Mantiene la lista de voces al día desde que carga el módulo, para que la
+ * primera lectura después de recargar ya tenga la voz en inglés elegida.
+ */
+if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  refreshVoices();
+  window.speechSynthesis.addEventListener?.("voiceschanged", () => {
+    refreshVoices();
+  });
 }
 
 export function pauseSpeech(): void {

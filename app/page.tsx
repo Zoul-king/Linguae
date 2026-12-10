@@ -586,7 +586,7 @@ function PromptPanel({ sel }: { sel: Omit<Selection, "level" | "category"> & {
 
       </CardHeader>
       <CardContent className="space-y-5">
-        <ul className="space-y-3">
+        <ul className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:block lg:space-y-3">
           <SelectionRow
             icon={BarChart3}
             label="Nivel"
@@ -625,7 +625,7 @@ function PromptPanel({ sel }: { sel: Omit<Selection, "level" | "category"> & {
           />
         </ul>
 
-        <div className="space-y-2">
+        <div className="hidden space-y-2 lg:block">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             Pedido para tu IA
           </p>
@@ -715,7 +715,14 @@ export default function HomePage() {
     setExtra("");
   }
 
+  function scrollToReading() {
+    requestAnimationFrame(() =>
+      document.getElementById("lectura")?.scrollIntoView({ behavior: "smooth", block: "start" })
+    );
+  }
+
   function surpriseMe() {
+    scrollToReading();
     const random = readings[Math.floor(Math.random() * readings.length)];
     setLevel(random.level);
     setCategory(random.category);
@@ -789,7 +796,7 @@ export default function HomePage() {
             <div className="space-y-2.5">
               <StepChip n={1}>Nivel (CEFR)</StepChip>
               <div
-                className="flex flex-wrap gap-2"
+                className="grid grid-cols-6 gap-1.5 sm:flex sm:flex-wrap sm:gap-2"
                 role="group"
                 aria-label="Nivel CEFR"
               >
@@ -991,6 +998,7 @@ export default function HomePage() {
         />
       </div>
 
+      <div id="lectura" className="scroll-mt-20">
       {reading ? (
         <ReadingView
           key={reading.id}
@@ -1054,6 +1062,7 @@ export default function HomePage() {
           </CardContent>
         </Card>
       )}
+      </div>
 
       {/* Catálogo completo, para ver exactamente qué hay */}
       <details className="group rounded-lg border bg-muted/30">

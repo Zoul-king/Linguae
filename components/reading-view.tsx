@@ -62,7 +62,7 @@ interface Token {
   keyword: boolean;
 }
 
-/** Bloque de lectura: de una a tres oraciones, sin cruzar párrafos. */
+/** Párrafo de lectura: un párrafo del texto (se parte solo si es muy largo). */
 interface Block {
   start: number;
   end: number;
@@ -1154,14 +1154,14 @@ export function ReadingView({
         {/* Barra de audio y ajustes */}
         <div
           className={cn(
-            "flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5 sm:px-5",
+            "flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-3 sm:px-5",
             isLibro && "mx-auto w-full max-w-[66ch] border-0 bg-transparent px-0"
           )}
         >
           <Button
             onClick={handlePlay}
             disabled={!hasSpeech}
-            className="rounded-md"
+            className="w-full justify-center rounded-md sm:w-auto"
           >
             {playing ? (
               paused ? (
@@ -1180,6 +1180,7 @@ export function ReadingView({
               Detener
             </Button>
           )}
+          <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
           {renderSpeed(false)}
           {/* Tamaño de letra del texto */}
           <div
@@ -1205,6 +1206,7 @@ export function ReadingView({
             >
               A+
             </button>
+          </div>
           </div>
         </div>
 
@@ -1263,7 +1265,7 @@ export function ReadingView({
                   <span className="hidden sm:inline">Anterior</span>
                 </Button>
                 <span className="text-xs tabular-nums text-muted-foreground">
-                  Bloque {safeIndex + 1} de {blocks.length}
+                  Párrafo {safeIndex + 1} de {blocks.length}
                 </span>
                 {isLastBlock ? (
                   <Button size="sm" className="rounded-md" onClick={goNext}>
